@@ -54,7 +54,7 @@ class DynamicFilterHeader implements IMainFilter {
 
     init() {
         // 黑名单
-        this.dynUploaderFilter.load()
+        this.dynUploaderFilter.load(refreshDynamicHeader)
         this.dynVideoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
         this.dynContentFilter.setParam(GM_getValue(GM_KEYS.black.content.valueKey, []))
         // 白名单

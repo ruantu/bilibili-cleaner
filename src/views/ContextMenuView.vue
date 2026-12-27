@@ -5,7 +5,7 @@
         :style="{ left: pos.left + 'px', top: pos.top + 'px' }"
     >
         <div v-for="(menu, index) in menuList" :key="index">
-            <div @click="menu.fn()?.catch(() => {})" class="px-2.5 py-1 hover:bg-[#00aeec] hover:text-white">
+            <div @click="runMenu(menu)" class="px-2.5 py-1 hover:bg-[#00aeec] hover:text-white">
                 <span class="mr-0.5">◎</span>
                 {{ menu.name }}
             </div>
@@ -27,40 +27,43 @@ const pos = reactive({
 })
 const menuList = ref<FilterContextMenu[]>([])
 
-useEventListener(window, 'contextmenu', (e: MouseEvent) => {
-    if (e.target instanceof HTMLElement) {
-        // https://developer.mozilla.org/zh-CN/docs/Web/API/Event/composedPath
-        const target = e.composedPath()?.[0] as HTMLElement
-        if (!target.closest('.bilibili-app-recommend-root')) {
-            handleTarget(target)
-        }
-    }
-
-    if (menuList.value.length) {
-        e.preventDefault()
-        show.value = true
-        if (show.value) {
-            pos.left = e.x
-            pos.top = e.y
-        }
-        useEventListener(window, 'wheel', () => {
-            show.value = false
-        })
-        useEventListener(document, 'click', () => {
-            show.value = false
-        })
-    }
-})
-
-const handleTarget = (target: HTMLElement) => {
+const dismiss = () => {
+    show.value = false
     menuList.value = []
+}
+
+const runMenu = async (menu: FilterContextMenu) => {
+    // Vue 更新 DOM 前到达的旧点击也不能操作上一个目标。
+    if (!show.value || !menuList.value.includes(menu)) return
+    dismiss()
+    try {
+        await menu.fn()
+    } catch {
+        logger.error('ContextMenuView 执行菜单操作失败')
+    }
+}
+
+useEventListener(window, 'wheel', dismiss)
+useEventListener(document, 'click', dismiss)
+useEventListener(window, 'blur', dismiss)
+
+useEventListener(window, 'contextmenu', (e: MouseEvent) => {
+    dismiss()
+    const target = e.composedPath()[0]
+    if (!(e.target instanceof HTMLElement) || !(target instanceof HTMLElement)) return
+    if (target.closest('.bilibili-app-recommend-root')) return
 
     for (const handler of filterContextMenuHandlers) {
         try {
-            menuList.value = menuList.value.concat(handler(target))
+            menuList.value.push(...handler(target))
         } catch (err) {
-            logger.error('ContextMenuVuew handleTarget failed', err)
+            logger.error('ContextMenuView handleTarget failed', err)
         }
     }
-}
+    if (!menuList.value.length) return
+    e.preventDefault()
+    pos.left = e.x
+    pos.top = e.y
+    show.value = true
+})
 </script>

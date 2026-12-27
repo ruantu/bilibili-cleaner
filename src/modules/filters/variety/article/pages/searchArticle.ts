@@ -36,13 +36,19 @@ const GM_KEYS = {
     },
 }
 
-const authorUid = (author: Element | null) => {
-    const link = author?.matches('a') ? author : author?.querySelector('a[href]')
-    return uidFromSpaceUrl(link?.getAttribute('href'))
-}
+const articleCard = 'div.media-list > *'
+const authorLinks = (author: Element) =>
+    author.matches('a') ? [author] : Array.from(author.querySelectorAll('a[href]'))
+
+const articleUids = (card: Element) =>
+    Array.from(card.querySelectorAll('.atc-author'))
+        .filter((node) => (node.closest(articleCard) ?? card) === card)
+        .flatMap(authorLinks)
+        .map((link) => uidFromSpaceUrl(link.getAttribute('href')))
+        .filter((uid): uid is string => !!uid)
 
 const selectorFns = {
-    uid: (card: HTMLElement): SelectorResult => authorUid(card.querySelector('.atc-author')),
+    uid: (card: HTMLElement): SelectorResult => mainFilter.articleAuthorFilter.firstBlocked(articleUids(card)),
     author: (card: HTMLElement): SelectorResult => {
         return card.querySelector('.atc-author .lh_xs')?.textContent?.trim()
     },
@@ -60,7 +66,7 @@ class ArticleFilterSearch implements IMainFilter {
     articleTitleKeywordWhiteFilter = new ArticleTitleKeywordWhiteFilter()
 
     init() {
-        this.articleAuthorFilter.load()
+        this.articleAuthorFilter.load(() => this.checkFull())
         const keywordBlacklist = GM_getValue<string[]>(GM_KEYS.black.authorKeyword.valueKey, [])
         const titleKeywordBlacklist = GM_getValue<string[]>(GM_KEYS.black.title.valueKey, [])
         const whitelist = GM_getValue<string[]>(GM_KEYS.white.author.valueKey, [])
@@ -77,11 +83,6 @@ class ArticleFilterSearch implements IMainFilter {
             return
         }
 
-        const mediaList = this.target.querySelector<HTMLElement>('div.media-list')
-        if (!mediaList) {
-            return
-        }
-
         let revertAll = false
         if (
             !this.articleAuthorFilter.isEnable &&
@@ -94,7 +95,8 @@ class ArticleFilterSearch implements IMainFilter {
         }
         const timer = performance.now()
 
-        const cards = Array.from(mediaList.children) as HTMLElement[]
+        const lists = this.target.querySelectorAll<HTMLElement>('div.media-list')
+        const cards = Array.from(lists).flatMap((list) => Array.from(list.children) as HTMLElement[])
         if (!cards.length) {
             return
         }
@@ -321,9 +323,18 @@ export const articleFilterHandler: ContextMenuTargetHandler = (target: HTMLEleme
     const menus: FilterContextMenu[] = []
     const authorEl = target.closest('.atc-author')
     if (authorEl) {
-        const author = authorEl.querySelector('.lh_xs')?.textContent?.trim()
-        const uid = authorUid(authorEl)
+        const links = authorLinks(authorEl)
+        const anchor = target.closest('a[href]')
+        // 不能把同一作者栏中相邻的链接分配给没有链接的昵称。
+        const link = anchor && links.includes(anchor) ? anchor : authorEl.matches('a') ? authorEl : undefined
+        const uid = uidFromSpaceUrl(link?.getAttribute('href'))
+        const author =
+            links.length > 1 ? link?.textContent?.trim() : authorEl.querySelector('.lh_xs')?.textContent?.trim()
         mainFilter.articleAuthorFilter.addMenu(menus, uid, author, () => mainFilter.checkFull())
+        const card = authorEl.closest(articleCard)
+        if (uid && card) {
+            mainFilter.articleAuthorFilter.addGroupMenu(menus, articleUids(card), () => mainFilter.checkFull())
+        }
         if (author && mainFilter.articleAuthorWhiteFilter.isEnable) {
             menus.push({
                 name: `将专栏作者加入白名单`,

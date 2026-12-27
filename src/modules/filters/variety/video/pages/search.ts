@@ -1,5 +1,6 @@
 import { coreCheck } from '@/modules/filters/core/core'
-import { UidFilter, uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { VideoUidFilter } from '../authors'
 import config from '@/config'
 import { Group } from '@/types/collection'
 import { ContextMenuTargetHandler, FilterContextMenu, IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
@@ -156,6 +157,12 @@ const getCardVideoItem = (video: HTMLElement): RelativityItem | undefined => {
     }
 }
 
+// 同一搜索结果中的不同用户不是合作者。只有唯一的用户链接才能代表整张用户卡。
+const soleUserLink = (container: Element | null) => {
+    const links = container?.querySelectorAll('a.user-name')
+    return links?.length === 1 ? links[0] : undefined
+}
+
 // 视频列表信息提取
 const selectorFns = {
     duration: (video: HTMLElement): SelectorResult => {
@@ -204,19 +211,11 @@ const selectorFns = {
             video.closest('.user-list')?.querySelector('.user-name')?.textContent?.trim()
         )
     },
-    uploaderUid: (video: HTMLElement): string | undefined => {
-        const owner = video.querySelector('.bili-video-card__info--owner')
-        if (owner) {
-            return uidFromSpaceUrl(owner.getAttribute('href'))
-        }
-        // 搜索页用户卡片下的视频沿用该卡片的作者。
-        return selectorFns.uploaderCardUid(video.closest('.user-list'))
-    },
     uploaderCard: (userCard: HTMLElement): SelectorResult => {
         return userCard.querySelector('.user-name')?.textContent?.trim()
     },
     uploaderCardUid: (userCard: Element | null) => {
-        return uidFromSpaceUrl(userCard?.querySelector('a.user-name')?.getAttribute('href'))
+        return uidFromSpaceUrl(soleUserLink(userCard)?.getAttribute('href'))
     },
 }
 
@@ -227,7 +226,15 @@ class VideoFilterSearch implements IMainFilter {
     videoBvidFilter = new VideoBvidFilter()
     videoDurationFilter = new VideoDurationFilter()
     videoTitleFilter = new VideoTitleFilter()
-    videoUploaderFilter = new UidFilter('video')
+    videoUploaderFilter = new VideoUidFilter({
+        work: '.bili-video-card, .video-list-item, .video-list > div',
+        owner: '.bili-video-card__info--owner',
+        innerCard: '.bili-video-card',
+        singleUid: (video) =>
+            video.querySelector('.bili-video-card__info--owner')
+                ? undefined
+                : selectorFns.uploaderCardUid(video.closest('.user-list')),
+    })
     videoUploaderKeywordFilter = new VideoUploaderKeywordFilter()
     videoRelativityFilter = new VideoRelativityFilter()
 
@@ -240,7 +247,7 @@ class VideoFilterSearch implements IMainFilter {
         this.videoBvidFilter.setParam(GM_getValue(GM_KEYS.black.bvid.valueKey, []))
         this.videoDurationFilter.setParam(GM_getValue(GM_KEYS.black.duration.valueKey, 0))
         this.videoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
-        this.videoUploaderFilter.load()
+        this.videoUploaderFilter.load(() => this.checkFull())
         this.videoUploaderKeywordFilter.setParam(GM_getValue(GM_KEYS.black.uploaderKeyword.valueKey, []))
         this.videoRelativityFilter.setParam(GM_getValue(GM_KEYS.black.relativity.valueKey, 15))
         // 白名单
@@ -300,7 +307,8 @@ class VideoFilterSearch implements IMainFilter {
         const blackPairs: SubFilterPair[] = []
         this.videoDurationFilter.isEnable && blackPairs.push([this.videoDurationFilter, selectorFns.duration])
         this.videoTitleFilter.isEnable && blackPairs.push([this.videoTitleFilter, selectorFns.title])
-        this.videoUploaderFilter.isEnable && blackPairs.push([this.videoUploaderFilter, selectorFns.uploaderUid])
+        this.videoUploaderFilter.isEnable &&
+            blackPairs.push([this.videoUploaderFilter, this.videoUploaderFilter.blockedAuthor])
         this.videoUploaderKeywordFilter.isEnable &&
             blackPairs.push([this.videoUploaderKeywordFilter, selectorFns.uploader])
         this.videoRelativityFilter.isEnable && blackPairs.push([this.videoRelativityFilter, selectorFns.relativity])
@@ -327,9 +335,8 @@ class VideoFilterSearch implements IMainFilter {
         }
 
         const timer = performance.now()
-        // 此元素应该至多一个，命名看上去是多个
-        const userList = this.target.querySelector<HTMLDivElement>('.user-list')
-        if (!userList) {
+        const userCards = Array.from(this.target.querySelectorAll<HTMLElement>('.user-list'))
+        if (!userCards.length) {
             return
         }
         if (
@@ -337,13 +344,8 @@ class VideoFilterSearch implements IMainFilter {
             !this.videoUploaderKeywordFilter.isEnable &&
             !this.videoUploaderWhiteFilter.isEnable
         ) {
-            showEle(userList, 'sign')
+            userCards.forEach((user) => showEle(user, 'sign'))
             return
-        }
-
-        if (config.isDebugMode) {
-            const userName = selectorFns.uploaderCard(userList)
-            logger.debug([`VideoFilterSearchUserCard`, `uploader: ${userName}`].join('\n'))
         }
 
         const blackPairs: SubFilterPair[] = []
@@ -355,8 +357,8 @@ class VideoFilterSearch implements IMainFilter {
         this.videoUploaderWhiteFilter.isEnable &&
             whitePairs.push([this.videoUploaderWhiteFilter, selectorFns.uploaderCard])
 
-        // 用户卡片只有一个，避免与紧接着的视频列表检测共用节流队列而被跳过。
-        const blackIdxSet = await coreCheck([userList], true, 'sign', blackPairs, whitePairs, undefined, true)
+        // 避免与紧接着的视频列表检测共用节流队列而被跳过。
+        const blackIdxSet = await coreCheck(userCards, true, 'sign', blackPairs, whitePairs, undefined, true)
         const time = (performance.now() - timer).toFixed(1)
         logger.debug(`VideoFilterSearchUserCard hide ${blackIdxSet.size} in user-list, mode=${mode}, time=${time}`)
     }
@@ -678,14 +680,16 @@ export const videoFilterSearchHandler: ContextMenuTargetHandler = (target: HTMLE
     const menus: FilterContextMenu[] = []
     // 视频 UP 主或搜索页同名用户卡片
     const owner = target.closest('.bili-video-card__info--owner')
-    const link =
-        owner ?? target.closest('div.user-list .info-card')?.closest('div.user-list')?.querySelector('a.user-name')
+    const info = target.closest('div.user-list .info-card')
+    const link = owner ?? (info && (target.closest('a.user-name') ?? soleUserLink(info.closest('div.user-list'))))
     if (link) {
         const name = owner ? owner.querySelector('.bili-video-card__info--author') : link
         const uploader = name?.textContent?.trim()
-        const uid = uidFromSpaceUrl(link.getAttribute('href'))
-
-        mainFilter.videoUploaderFilter.addMenu(menus, uid, uploader, () => mainFilter.checkFull())
+        const refresh = () => mainFilter.checkFull()
+        const uid = owner
+            ? mainFilter.videoUploaderFilter.addAuthorMenu(menus, target, owner, uploader, refresh)
+            : uidFromSpaceUrl(link.getAttribute('href'))
+        if (!owner) mainFilter.videoUploaderFilter.addMenu(menus, uid, uploader, refresh)
         if (uploader && mainFilter.videoUploaderWhiteFilter.isEnable) {
             menus.push({
                 name: `将UP主加入白名单`,

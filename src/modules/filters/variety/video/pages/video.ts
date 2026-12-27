@@ -1,5 +1,5 @@
 import { coreCheck } from '@/modules/filters/core/core'
-import { UidFilter, uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { VideoUidFilter } from '../authors'
 import config from '@/config'
 import { Group } from '@/types/collection'
 import { ContextMenuTargetHandler, FilterContextMenu, IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
@@ -48,11 +48,8 @@ const GM_KEYS = {
     },
 }
 
-// 推荐卡片、UP 主面板和联合投稿人都只从当前作者的空间链接取 UID。
-const getUploaderUid = (owner: Element | null) => {
-    const link = owner?.closest('a') ?? owner?.querySelector('a')
-    return uidFromSpaceUrl(link?.getAttribute('href'))
-}
+// 播放作品的联合投稿人仅在该作品的作者面板内查找，不包含右侧推荐。
+const panelAuthors = { work: '.up-panel-container', owner: '.staff-info .staff-name, .up-name' }
 
 // 视频列表信息提取
 const selectorFns = {
@@ -72,9 +69,6 @@ const selectorFns = {
     uploader: (video: HTMLElement): SelectorResult => {
         return video.querySelector('.info > .upname .name')?.textContent?.trim()
     },
-    uploaderUid: (video: HTMLElement) => {
-        return getUploaderUid(video.querySelector('.info > .upname'))
-    },
 }
 
 // 是否过滤相关视频缓存数据
@@ -87,7 +81,10 @@ class VideoFilterVideo implements IMainFilter {
     videoBvidFilter = new VideoBvidFilter()
     videoDurationFilter = new VideoDurationFilter()
     videoTitleFilter = new VideoTitleFilter()
-    videoUploaderFilter = new UidFilter('video')
+    videoUploaderFilter = new VideoUidFilter({
+        work: '.video-page-card-small, .video-page-operator-card-small, .recommend-video-card',
+        owner: '.info > .upname',
+    })
     videoUploaderKeywordFilter = new VideoUploaderKeywordFilter()
 
     // 白名单
@@ -99,7 +96,7 @@ class VideoFilterVideo implements IMainFilter {
         this.videoBvidFilter.setParam(GM_getValue(GM_KEYS.black.bvid.valueKey, []))
         this.videoDurationFilter.setParam(GM_getValue(GM_KEYS.black.duration.valueKey, 0))
         this.videoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
-        this.videoUploaderFilter.load()
+        this.videoUploaderFilter.load(() => this.checkFull())
         this.videoUploaderKeywordFilter.setParam(GM_getValue(GM_KEYS.black.uploaderKeyword.valueKey, []))
         // 白名单
         this.videoUploaderWhiteFilter.setParam(GM_getValue(GM_KEYS.white.uploader.valueKey, []))
@@ -152,7 +149,8 @@ class VideoFilterVideo implements IMainFilter {
         const blackPairs: SubFilterPair[] = []
         this.videoDurationFilter.isEnable && blackPairs.push([this.videoDurationFilter, selectorFns.duration])
         this.videoTitleFilter.isEnable && blackPairs.push([this.videoTitleFilter, selectorFns.title])
-        this.videoUploaderFilter.isEnable && blackPairs.push([this.videoUploaderFilter, selectorFns.uploaderUid])
+        this.videoUploaderFilter.isEnable &&
+            blackPairs.push([this.videoUploaderFilter, this.videoUploaderFilter.blockedAuthor])
         this.videoUploaderKeywordFilter.isEnable &&
             blackPairs.push([this.videoUploaderKeywordFilter, selectorFns.uploader])
 
@@ -508,20 +506,20 @@ export const videoFilterVideoHandler: ContextMenuTargetHandler = (target: HTMLEl
 
     const menus: FilterContextMenu[] = []
     // UP主
-    if (
-        target.closest('.right-container, .recommend-list-container, .up-panel-container') &&
-        (target.classList.contains('name') ||
-            target.classList.contains('up-name') ||
-            target.parentElement?.classList.contains('up-name') ||
-            target.closest('.staff-info'))
-    ) {
-        const staff = target.closest('.staff-info')
-        const staffName = staff?.querySelector('.staff-name')
-        const uploader =
-            staffName?.textContent?.trim() || target.textContent?.trim() || target.parentElement?.textContent?.trim()
-        const uid = getUploaderUid(staffName ?? staff ?? target.closest('.upname, .up-name'))
-
-        mainFilter.videoUploaderFilter.addMenu(menus, uid, uploader, () => mainFilter.checkFull())
+    const staff = target.closest('.staff-info')
+    const names = staff?.querySelectorAll('.staff-name')
+    const staffName = target.closest('.staff-name') ?? (names?.length === 1 ? names[0] : undefined)
+    const owner = staffName ?? staff ?? target.closest('.upname, .up-name')
+    if (owner && target.closest('.right-container, .recommend-list-container, .up-panel-container')) {
+        const uploader = staffName?.textContent?.trim() || target.textContent?.trim() || owner.textContent?.trim()
+        const uid = mainFilter.videoUploaderFilter.addAuthorMenu(
+            menus,
+            target,
+            owner,
+            uploader,
+            () => mainFilter.checkFull(),
+            owner.closest(panelAuthors.work) ? panelAuthors : undefined,
+        )
         if (uploader && mainFilter.videoUploaderWhiteFilter.isEnable) {
             menus.push({
                 name: `将UP主加入白名单`,

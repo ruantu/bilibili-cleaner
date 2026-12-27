@@ -29,9 +29,11 @@
                     class="mt-1 h-24 w-full rounded-md border border-gray-300 bg-gray-50 p-2"
                     @keydown.stop
                 ></textarea>
+                <p v-if="legacyWarning" class="mt-1 text-red-700">{{ legacyWarning }}</p>
             </div>
             <textarea
                 v-model="editorData"
+                :readonly="readOnly"
                 @keydown.stop
                 @input="errorMessage = ''"
                 class="flex-1 resize-none overscroll-none rounded-md border-2 border-gray-300 bg-white p-2 text-[15px] outline-hidden focus:border-gray-400"
@@ -40,7 +42,7 @@
                 :placeholder="currentItem?.legacyNameKey ? '每行输入一个 UID' : '请输入内容...'"
             ></textarea>
             <p v-if="errorMessage" role="alert" class="mt-2 text-sm text-red-700">{{ errorMessage }}</p>
-            <div v-if="currentItem?.normalizeLine" class="mt-2 flex justify-end gap-4 text-sm">
+            <div v-if="currentItem?.normalizeLine && !readOnly" class="mt-2 flex justify-end gap-4 text-sm">
                 <button type="button" @click="dismiss">放弃修改</button>
                 <button type="button" class="text-blue-800" @click="closeEditor">保存并关闭</button>
             </div>
@@ -51,6 +53,7 @@
 <script setup lang="ts">
 import { IEditorItem } from '@/types/item'
 import { logger } from '@/utils/logger'
+import { readUidList } from '@/utils/uid'
 import { GM_getValue, GM_setValue } from '$'
 import { uniq } from 'es-toolkit/array'
 import { onUnmounted, ref, type WatchStopHandle } from 'vue'
@@ -62,21 +65,52 @@ const isEditorShow = ref(false)
 const editorData = ref('')
 const currentItem = ref<IEditorItem | null>(null)
 const legacyNames = ref<string | null>(null)
+const legacyWarning = ref('')
+const readOnly = ref(false)
 const errorMessage = ref('')
 
 let stopWatch: WatchStopHandle | null = null
 let original = ''
 
-const readEditor = (key: string) => {
-    const text = GM_getValue<string[]>(key, []).join('\n')
-    return text ? text + '\n' : ''
+const readEditor = (item: IEditorItem) => {
+    if (item.normalizeLine) return readUidList(item.id)
+    try {
+        const data = GM_getValue<unknown>(item.id, [])
+        if (Array.isArray(data) && data.every((entry) => typeof entry === 'string')) {
+            return { values: data as string[], valid: true }
+        }
+    } catch {
+        // 读取失败也不能用空白文本覆盖原始存储。
+    }
+    return { values: [], valid: false }
 }
+
+const asText = (values: string[]) => (values.length ? values.join('\n') + '\n' : '')
 
 const toggleLegacy = () => {
     const key = currentItem.value?.legacyNameKey
-    if (key) {
-        legacyNames.value = legacyNames.value === null ? GM_getValue<string[]>(key, []).join('\n') : null
+    legacyWarning.value = ''
+    if (!key || legacyNames.value !== null) {
+        legacyNames.value = null
+        return
     }
+    const names = new Set<string>()
+    for (const source of [key, 'BILICLEANER_' + key]) {
+        try {
+            const data = GM_getValue<unknown>(source, [])
+            if (Array.isArray(data)) {
+                for (const name of data) {
+                    if (typeof name === 'string') names.add(name)
+                }
+                if (data.every((name) => typeof name === 'string')) continue
+            }
+            if (typeof data === 'string') names.add(data)
+        } catch {
+            // 仍可查看另一份可读的旧名单。
+        }
+        legacyWarning.value = '部分旧昵称数据异常或无法读取。仅显示可读文本，原始数据仍保留。'
+    }
+    legacyNames.value = [...names].join('\n')
 }
 
 const save = (item: IEditorItem, value: string) => {
@@ -93,9 +127,12 @@ const save = (item: IEditorItem, value: string) => {
             }
             lines.push(normalized)
         }
-        if (item.normalizeLine && readEditor(item.id) !== original) {
-            errorMessage.value = '名单已在其他地方修改。请先复制需保留的内容，放弃本次修改后重新打开。'
-            return false
+        if (item.normalizeLine) {
+            const latest = readEditor(item)
+            if (!latest.valid || asText(latest.values) !== original) {
+                errorMessage.value = '名单异常或已在其他地方修改。请先复制需保留的内容，放弃本次修改后重新打开。'
+                return false
+            }
         }
         GM_setValue(item.id, uniq(lines))
         item.saveFn()
@@ -112,6 +149,8 @@ const dismiss = () => {
     stopWatch = null
     currentItem.value = null
     legacyNames.value = null
+    legacyWarning.value = ''
+    readOnly.value = false
     errorMessage.value = ''
     original = ''
     editorData.value = ''
@@ -120,7 +159,8 @@ const dismiss = () => {
 
 const closeEditor = () => {
     const item = currentItem.value
-    if (item && (!item.normalizeLine || editorData.value !== original) && !save(item, editorData.value)) {
+    const changed = item && (!item.normalizeLine || editorData.value !== original)
+    if (item && changed && !readOnly.value && !save(item, editorData.value)) {
         return
     }
     dismiss()
@@ -134,11 +174,16 @@ const openEditor = (item: IEditorItem) => {
         }
     }
     currentItem.value = item
-    original = readEditor(item.id)
+    const data = readEditor(item)
+    readOnly.value = !data.valid
+    if (readOnly.value) {
+        errorMessage.value = '存储格式异常或读取失败。仅显示可识别的条目，已暂停写入，请先备份并核对脚本存储。'
+    }
+    original = asText(data.values)
     editorData.value = original
 
     // 避免逐字输入长 UID 时误存前几位。其他编辑器仍保留自动保存。
-    if (!item.normalizeLine) {
+    if (!item.normalizeLine && !readOnly.value) {
         const stop = watchDebounced(
             editorData,
             (value) => {

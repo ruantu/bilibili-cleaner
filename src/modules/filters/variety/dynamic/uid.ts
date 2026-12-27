@@ -10,18 +10,37 @@ const authors = {
     all: new Map<string, string | null>(),
 }
 
-// 长列表翻页后，已渲染的卡片不应因缓存淘汰而重新显示。节点复用时仍须核对作品。
-const resolved = new WeakMap<HTMLElement, { key: string; uid: string }>()
+// undefined 表示未找到，null 表示多个来源冲突，不能用另一个来源掩盖冲突。
+const agree = (...values: (string | null | undefined)[]) => {
+    let result: string | undefined
+    for (const value of values) {
+        if (value === undefined) continue
+        if (value === null || (result && result !== value)) return null
+        result = value
+    }
+    return result
+}
+
+type FeedAuthor = { mid?: unknown; jump_url?: string }
+type FeedPost = { id_str?: string; modules?: { module_author?: FeedAuthor } }
+
+const feedAuthorUid = (author?: FeedAuthor) => agree(normalizeUid(author?.mid), uidFromSpaceUrl(author?.jump_url))
+
+// 长列表翻页后，已渲染卡片仍保留该作品的匹配或冲突状态，节点复用则重新判断。
+const resolved = new WeakMap<HTMLElement, { key: string; uid: string | null }>()
 
 const lookup = (card: HTMLElement, kind: keyof typeof authors, key: string | null | undefined) => {
-    if (!key) return
-    const uid = authors[kind].get(key)
     const prior = resolved.get(card)
-    if (uid === null) {
-        resolved.delete(card)
-        return
+    if (prior && prior.key !== key) resolved.delete(card)
+    if (!key) return
+    const cache = authors[kind]
+    const current = cache.get(key)
+    const uid = agree(current, prior?.key === key ? prior.uid : undefined)
+    if (uid === undefined) return
+    if (uid === null && current) {
+        // 缓存曾淘汰此作品，仍挂载的旧卡片可以帮助发现同一链接对应多个作者。
+        cache.set(key, null)
     }
-    if (!uid) return prior?.key === key ? prior.uid : undefined
     if (prior?.key !== key || prior.uid !== uid) resolved.set(card, { key, uid })
     return uid
 }
@@ -49,22 +68,22 @@ export const registerFeed = (kind: keyof typeof authors, refresh: () => void) =>
     const cache = authors[kind]
     const endpoint = `/x/polymer/web-dynamic/v1/feed/${kind}`
     fetchHook.addPostFn(async (input, init, resp) => {
-        if (!uploaderFilter.isEnable || !resp) return
+        if (!uploaderFilter.isEnable || !resp?.ok) return
         try {
             const request = typeof input === 'string' || input instanceof URL ? undefined : input
             if ((init?.method ?? request?.method ?? 'GET').toUpperCase() !== 'GET') return
             const url = new URL(request?.url ?? String(input), location.origin)
             if (url.origin !== 'https://api.bilibili.com' || url.pathname !== endpoint) return
-            const items = (await resp.clone().json())?.data?.items
+            const body = await resp.clone().json()
+            if (body?.code !== undefined && body.code !== 0) return
+            const items = body?.data?.items
             if (!Array.isArray(items) || !uploaderFilter.isEnable) return
             let changed = false
             for (const item of items) {
                 const key = kind === 'nav' ? contentKey(item?.jump_url) : item?.id_str
                 if (typeof key !== 'string' || !key || (kind === 'all' && !/^[1-9]\d*$/.test(key))) continue
-                const author = kind === 'nav' ? item?.author : item?.modules?.module_author
-                const space = typeof author?.jump_url === 'string' ? author.jump_url : undefined
-                const uid = normalizeUid(author?.mid) ?? uidFromSpaceUrl(space)
-                if (!uid) continue
+                const uid = feedAuthorUid(kind === 'nav' ? item?.author : item?.modules?.module_author)
+                if (uid === undefined) continue
                 const previous = cache.get(key)
                 if (previous === uid || previous === null) continue
                 // 同一作品对应多个发布人时，不能再用这个键识别用户。
@@ -79,16 +98,27 @@ export const registerFeed = (kind: keyof typeof authors, refresh: () => void) =>
     })
 }
 
-const userUid = (node: Element | null) =>
-    normalizeUid(node?.getAttribute('data-mid')) ??
-    normalizeUid(node?.getAttribute('data-uid')) ??
-    uidFromSpaceUrl(node?.closest('a[href]')?.getAttribute('href')) ??
-    uidFromSpaceUrl(node?.querySelector('a[href]')?.getAttribute('href'))
+// 同一作者节点随卡片换作品时，旧的 data-mid 或链接也可能还没更新。
+const lastPublisher = new WeakMap<Element, { key: string; uid: string }>()
+const userUid = (node: Element | null, key: string | undefined, confirmed: string | null | undefined) => {
+    if (!node) return
+    const uid = agree(
+        normalizeUid(node.getAttribute('data-mid')),
+        normalizeUid(node.getAttribute('data-uid')),
+        uidFromSpaceUrl(node.closest('a[href]')?.getAttribute('href')),
+        uidFromSpaceUrl(node.querySelector('a[href]')?.getAttribute('href')),
+    )
+    if (!uid) return uid
+    const prior = lastPublisher.get(node)
+    if (prior?.uid === uid && prior.key !== key && confirmed !== uid) return null
+    if (key) lastPublisher.set(node, { key, uid })
+    return uid
+}
 
 export const headerUid = (card: HTMLElement) => {
-    const uid = userUid(card.querySelector('.user-name'))
-    if (uid) return uid
-    return lookup(card, 'nav', contentKey(card.getAttribute('href')))
+    const key = contentKey(card.getAttribute('href'))
+    const cached = lookup(card, 'nav', key)
+    return agree(userUid(card.querySelector('.user-name'), key, cached), cached) ?? undefined
 }
 
 // 不从正文、@ 提及或转发原文中提取发布人。
@@ -99,26 +129,33 @@ const publisherElement = (card: Element, selector: string) => {
 
 export const publisherTitle = (card: HTMLElement) => publisherElement(card, '.bili-dyn-title__text')
 
-const componentUid = (item: Element) => {
+const componentPost = (item: Element): FeedPost | undefined => {
     const props = (item as any).__vue__ ?? (item as any).__VUE__?.[0]?.props
-    const post = props?.item ?? props?.data ?? props?.dyn
-    return normalizeUid(post?.modules?.module_author?.mid)
+    return props?.item ?? props?.data ?? props?.dyn
 }
 
 export const dynamicUid = (card: HTMLElement) => {
     const item = publisherElement(card, '.bili-dyn-item') ?? card
-    const uid =
-        userUid(publisherTitle(card)) ??
-        userUid(publisherElement(item, '.bili-dyn-item__avatar')) ??
-        componentUid(item) ??
-        (item !== card ? componentUid(card) : undefined)
-    if (uid) return uid
     const time = publisherElement(item, '.bili-dyn-item__header .bili-dyn-time')
     const link = time?.closest('a[href]') ?? time?.querySelector('a[href]')
     const key = contentKey(link?.getAttribute('href'))
-    const id =
-        card.getAttribute('data-did') ??
-        item.getAttribute('data-did') ??
-        key?.match(/^(?:t\.bilibili\.com\/|www\.bilibili\.com\/opus\/)(\d+)$/)?.[1]
-    return lookup(card, 'all', id)
+    // 虚拟列表可能先更新 data-did，再更新组件和头像。过渡期间不使用旧作者。
+    const post = componentPost(item)
+    const wrapper = item === card ? undefined : componentPost(card)
+    const id = agree(
+        normalizeUid(card.getAttribute('data-did')),
+        normalizeUid(item.getAttribute('data-did')),
+        key?.match(/^(?:t\.bilibili\.com\/|www\.bilibili\.com\/opus\/)(\d+)$/)?.[1],
+        normalizeUid(post?.id_str),
+        normalizeUid(wrapper?.id_str),
+    )
+    const cached = lookup(card, 'all', id)
+    if (id === null) return
+    // 页面标出动态 ID 时，无法核对 ID 的组件不能单独证明当前卡片的归属。
+    const componentUid = (data?: FeedPost) =>
+        !id || normalizeUid(data?.id_str) === id ? feedAuthorUid(data?.modules?.module_author) : undefined
+    const confirmed = agree(componentUid(post), componentUid(wrapper), cached)
+    const title = userUid(publisherTitle(card), id, confirmed)
+    const avatar = userUid(publisherElement(item, '.bili-dyn-item__avatar'), id, confirmed)
+    return agree(title, avatar, confirmed) ?? undefined
 }

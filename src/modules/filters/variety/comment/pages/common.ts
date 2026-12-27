@@ -191,22 +191,53 @@ const getPureCommentMessage = (comment: HTMLElement): string => {
 // 记录当前评论区已被过滤的二级评论及其连坐层级
 const commentRpidLevelMap = new Map<string, number>()
 
+const threadTag = 'BILI-COMMENT-THREAD-RENDERER'
+const replyTag = 'BILI-COMMENT-REPLY-RENDERER'
+
 // 用户名位于嵌套的 Shadow DOM 内。只认最近的评论，二级回复不能回退到主楼作者。
-const findComment = (target: HTMLElement): HTMLElement | undefined => {
-    let node: Element | undefined = target
+const findComment = (target: Node): HTMLElement | undefined => {
+    let node: Node | undefined = target
     while (node) {
-        if (node.tagName === 'BILI-COMMENT-REPLY-RENDERER' || node.tagName === 'BILI-COMMENT-THREAD-RENDERER') {
+        const tag = (node as Element).tagName
+        if (tag === replyTag || tag === threadTag) {
             return node as HTMLElement
         }
         node = node.parentElement ?? (node.getRootNode() as ShadowRoot).host
     }
 }
 
-const selectorFns = {
-    uid: (comment: HTMLElement): string | undefined => {
+// 复用节点时两个字段可能分批更新。存在两个有效但不同的 UID 时等待下次渲染。
+const commentUid = (comment: HTMLElement) => {
+    try {
         const data = (comment as any).__data
-        return normalizeUid(data?.member?.mid) ?? normalizeUid(data?.mid)
-    },
+        const member = normalizeUid(data?.member?.mid)
+        const mid = normalizeUid(data?.mid)
+        if (member && mid && member !== mid) return undefined
+        return member ?? mid
+    } catch {
+        return undefined
+    }
+}
+
+const upUid = (comment: HTMLElement) => {
+    try {
+        return normalizeUid((comment as any).__upMid)
+    } catch {
+        return undefined
+    }
+}
+
+const commentIdentity = (comment: HTMLElement) => {
+    try {
+        const data = (comment as any).__data
+        return `${data?.rpid_str ?? data?.rpid ?? ''}/${commentUid(comment) ?? ''}/${upUid(comment) ?? ''}`
+    } catch {
+        return ''
+    }
+}
+
+const selectorFns = {
+    uid: commentUid,
     username: (comment: HTMLElement): SelectorResult => {
         return (comment as any).__data?.member?.uname?.trim()
     },
@@ -244,9 +275,8 @@ const selectorFns = {
         )
     },
     isUp: (comment: HTMLElement): SelectorResult => {
-        const mid = (comment as any).__data?.mid
-        const upMid = (comment as any).__upMid
-        return typeof mid === 'number' && mid === upMid
+        const uid = commentUid(comment)
+        return uid !== undefined && uid === upUid(comment)
     },
     isLink: (comment: HTMLElement): SelectorResult => {
         const jump_url = (comment as any).__data?.content?.jump_url
@@ -336,6 +366,7 @@ let isSubWhite = false
 
 class CommentFilterCommon implements IMainFilter {
     target: HTMLElement | undefined
+    private readonly checked = new WeakMap<HTMLElement, string>()
 
     // 黑名单
     commentUidFilter = new UidFilter('comment')
@@ -363,7 +394,7 @@ class CommentFilterCommon implements IMainFilter {
 
     init() {
         // 黑名单
-        this.commentUidFilter.load()
+        this.commentUidFilter.load(() => this.check('full'))
         this.commentUsernameKeywordFilter.setParam(GM_getValue(GM_KEYS.black.usernameKeyword.valueKey, []))
         this.commentContentFilter.setParam(GM_getValue(GM_KEYS.black.content.valueKey, []))
         this.commentLevelFilter.setParam(GM_getValue(GM_KEYS.black.level.valueKey, 0))
@@ -389,7 +420,7 @@ class CommentFilterCommon implements IMainFilter {
      * @param mode full全量，incr增量
      * @returns
      */
-    async checkRoot(mode?: 'full' | 'incr') {
+    async checkRoot(mode?: 'full' | 'incr', changed?: Set<HTMLElement>) {
         const timer = performance.now()
         let revertAll = false
         if (!(
@@ -409,15 +440,22 @@ class CommentFilterCommon implements IMainFilter {
             revertAll = true
         }
 
-        let rootComments: HTMLElement[] = []
-        if (ShadowInstance.shadowStore.has('BILI-COMMENT-THREAD-RENDERER')) {
-            rootComments = Array.from(ShadowInstance.shadowStore.get('BILI-COMMENT-THREAD-RENDERER')!).map(
-                (v) => v.host as HTMLElement,
-            )
-            if (mode === 'incr') {
-                rootComments = rootComments.filter((v) => !v.hasAttribute(config.filterVisitSign))
+        const candidates = changed
+            ? [...changed]
+            : Array.from(ShadowInstance.shadowStore.get(threadTag) ?? [], (v) => v.host as HTMLElement)
+        // 首次检测可能尚未收到 UID。节点已访问也要核对作者及评论 ID 是否变化。
+        const rootComments = candidates.filter((comment) => {
+            const current = commentIdentity(comment)
+            if (
+                mode === 'incr' &&
+                comment.hasAttribute(config.filterVisitSign) &&
+                this.checked.get(comment) === current
+            ) {
+                return false
             }
-        }
+            this.checked.set(comment, current)
+            return true
+        })
         if (!rootComments.length) {
             return
         }
@@ -498,7 +536,7 @@ class CommentFilterCommon implements IMainFilter {
      * @param mode full全量，incr增量
      * @returns
      */
-    async checkSub(mode?: 'full' | 'incr') {
+    async checkSub(mode?: 'full' | 'incr', changed?: Set<HTMLElement>) {
         const timer = performance.now()
         if (mode === 'full') {
             commentRpidLevelMap.clear()
@@ -521,15 +559,12 @@ class CommentFilterCommon implements IMainFilter {
             revertAll = true
         }
 
-        let subComments: HTMLElement[] = []
-        if (ShadowInstance.shadowStore.has('BILI-COMMENT-REPLY-RENDERER')) {
-            subComments = Array.from(ShadowInstance.shadowStore.get('BILI-COMMENT-REPLY-RENDERER')!).map(
-                (v) => v.host as HTMLElement,
-            )
-            if (mode === 'incr') {
-                subComments = subComments.filter((v) => !v.hasAttribute(config.filterVisitSign))
-            }
-        }
+        // 连坐规则依赖完整的回复关系。其余情况下只重查作者变化的回复。
+        const subComments =
+            changed && !this.commentChainFilter.isEnable
+                ? [...changed]
+                : Array.from(ShadowInstance.shadowStore.get(replyTag) ?? [], (v) => v.host as HTMLElement)
+        subComments.forEach((comment) => this.checked.set(comment, commentIdentity(comment)))
         if (!subComments.length) {
             return
         }
@@ -655,6 +690,28 @@ class CommentFilterCommon implements IMainFilter {
                 childList: true,
             },
         )
+
+        // 外层观察器看不到嵌套 Shadow DOM 的更新。按宿主去重，跳过点赞等无关变化。
+        const authorObserver = new MutationObserver((changes) => {
+            const roots = new Set<HTMLElement>()
+            const replies = new Set<HTMLElement>()
+            for (const { target } of changes) {
+                const comment = findComment(target)
+                if (!comment || this.checked.get(comment) === commentIdentity(comment)) continue
+                const list = comment.tagName === threadTag ? roots : replies
+                list.add(comment)
+            }
+            if (roots.size) this.checkRoot('incr', roots).catch((err) => logger.error('checkRoot author', err))
+            if (replies.size) this.checkSub('full', replies).catch((err) => logger.error('checkSub author', err))
+        })
+        for (const tag of [threadTag, replyTag, 'BILI-COMMENT-RENDERER', 'BILI-COMMENT-USER-INFO']) {
+            ShadowInstance.addShadowObserver(tag, authorObserver, {
+                subtree: true,
+                childList: true,
+                characterData: true,
+                attributeFilter: ['href', 'data-mid', 'data-uid'],
+            })
+        }
     }
 }
 

@@ -11,7 +11,9 @@ export const migrate = async () => {
     }
     // 移除prefix
     const prefix = 'BILICLEANER_'
-    const keys = GM_listValues().filter((key) => key.startsWith(prefix))
+    // 混合版本备份可能同时含有两种键。冲突时保留原始两份，旧昵称可在编辑器中一并查看。
+    const existing = new Set(GM_listValues())
+    const keys = [...existing].filter((key) => key.startsWith(prefix) && !existing.has(key.slice(prefix.length)))
     for (const key of keys) {
         const newKey = key.slice(prefix.length)
         const value = GM_getValue(key)

@@ -6,11 +6,24 @@ export const reads = []
 export const hooks = []
 export const observers = new Map()
 export const shadowStore = new Map()
+export const timing = { throttle: (fn) => fn }
+export const listeners = new Map()
+export const GM_addValueChangeListener = (key, fn) => {
+    if (!listeners.has(key)) listeners.set(key, new Set())
+    listeners.get(key).add(fn)
+    return listeners.get(key).size
+}
+export const GM_listValues = () => [...storage.keys()]
+export const GM_deleteValue = (key) => storage.delete(key)
 export const GM_getValue = (key, fallback) => {
     reads.push(key)
     return structuredClone(storage.has(key) ? storage.get(key) : fallback)
 }
-export const GM_setValue = (key, value) => storage.set(key, structuredClone(value))
+export const GM_setValue = (key, value, remote = false) => {
+    const old = storage.get(key)
+    storage.set(key, structuredClone(value))
+    for (const fn of listeners.get(key) ?? []) fn(key, old, structuredClone(value), remote)
+}
 export const unsafeWindow = {}
 
 globalThis.document = { readyState: 'complete', querySelectorAll: () => [] }
@@ -47,7 +60,8 @@ const mocks = {
     '@/types/collection': 'export let Group',
     '@/types/filter': `export let ContextMenuTargetHandler, FilterContextMenu, IMainFilter,
         ISubFilter, SelectorFn, SelectorResult, SubFilterPair`,
-    '@vueuse/core': 'export const useThrottleFn = fn => fn',
+    '@vueuse/core': `import {timing} from '${import.meta.url}'
+        export const useThrottleFn = (...args) => timing.throttle(...args)`,
     'es-toolkit/promise': 'export const limitAsync = fn => fn',
     'es-toolkit/array': 'export const uniq = arr => [...new Set(arr)]',
     'es-toolkit/string': 'export const escapeRegExp = RegExp.escape',
@@ -81,6 +95,10 @@ export const element = (attributes = {}, textContent = '') => ({
     matches: (selector) => selector === attributes.tag,
     querySelector(selector) {
         return this.nodes[selector] ?? null
+    },
+    querySelectorAll(selector) {
+        const node = this.querySelector(selector)
+        return node ? [node] : []
     },
     closest(selector) {
         return this.parents[selector] ?? null

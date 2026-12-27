@@ -122,7 +122,11 @@ for (const [route, owner] of [
         const missing = fixture(owner, null, uid).card
         const cards = [card, renamed, other, missing]
         const target = element()
-        target.querySelectorAll = () => cards
+        target.querySelectorAll = (selector) => {
+            if (selector === '.user-list') return []
+            if (selector === 'div.media-list') return [target.nodes[selector]]
+            return cards
+        }
         target.nodes['div.media-list'] = { children: cards }
         if (route === 'Video') {
             label.attributes.class = 'name'
@@ -208,7 +212,7 @@ test('搜索用户卡片和卡内视频共用该卡作者', async () => {
     user.nodes['a.user-name'] = element({ href }, nickname)
     const clip = element()
     clip.parents['.user-list'] = user
-    target.querySelectorAll = () => []
+    target.querySelectorAll = (selector) => selector === '.user-list' ? [user] : []
     document.querySelectorAll = () => [clip]
     storage.set(videoKey, [uid])
     const { handler } = await page('video/pages/search', 'videoFilterSearch', target)

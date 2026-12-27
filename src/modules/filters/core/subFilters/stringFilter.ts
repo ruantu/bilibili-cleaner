@@ -2,7 +2,7 @@ import { ISubFilter, SelectorFn } from '@/types/filter'
 
 export class StringFilter implements ISubFilter {
     isEnable = false
-    private strSet = new Set<string>()
+    protected strSet = new Set<string>()
 
     enable(): void {
         this.isEnable = true

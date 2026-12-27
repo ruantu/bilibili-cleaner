@@ -1,5 +1,5 @@
 import { coreCheck } from '@/modules/filters/core/core'
-import { UidFilter, uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { VideoUidFilter } from '../authors'
 import config from '@/config'
 import { Group } from '@/types/collection'
 import { ContextMenuTargetHandler, FilterContextMenu, IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
@@ -87,9 +87,6 @@ const selectorFns = {
             video.querySelector('.bili-cover-card')?.getAttribute('href')
         return (href && matchBvid(href)) ?? undefined
     },
-    uploaderUid: (video: HTMLElement) => {
-        return uidFromSpaceUrl(video.querySelector(ownerSelector)?.getAttribute('href'))
-    },
     uploader: (video: HTMLElement): SelectorResult => {
         const text = video
             .querySelector('.bili-video-card__author .bili-video-card__text:nth-child(2)')
@@ -109,7 +106,11 @@ class VideoFilterChannel implements IMainFilter {
     videoDurationFilter = new VideoDurationFilter()
     videoTitleFilter = new VideoTitleFilter()
     videoPubdateFilter = new VideoPubdateFilter()
-    videoUploaderFilter = new UidFilter('video')
+    videoUploaderFilter = new VideoUidFilter({
+        work: '.bili-video-card, .feed-card',
+        owner: ownerSelector,
+        innerCard: '.bili-video-card',
+    })
     videoUploaderKeywordFilter = new VideoUploaderKeywordFilter()
 
     // 白名单
@@ -122,7 +123,7 @@ class VideoFilterChannel implements IMainFilter {
         this.videoDurationFilter.setParam(GM_getValue(GM_KEYS.black.duration.valueKey, 0))
         this.videoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
         this.videoPubdateFilter.setParam(GM_getValue(GM_KEYS.black.pubdate.valueKey, 0))
-        this.videoUploaderFilter.load()
+        this.videoUploaderFilter.load(() => this.checkFull())
         this.videoUploaderKeywordFilter.setParam(GM_getValue(GM_KEYS.black.uploaderKeyword.valueKey, []))
         // 白名单
         this.videoUploaderWhiteFilter.setParam(GM_getValue(GM_KEYS.white.uploader.valueKey, []))
@@ -180,7 +181,8 @@ class VideoFilterChannel implements IMainFilter {
         this.videoDurationFilter.isEnable && blackPairs.push([this.videoDurationFilter, selectorFns.duration])
         this.videoTitleFilter.isEnable && blackPairs.push([this.videoTitleFilter, selectorFns.title])
         this.videoPubdateFilter.isEnable && blackPairs.push([this.videoPubdateFilter, selectorFns.pubdate])
-        this.videoUploaderFilter.isEnable && blackPairs.push([this.videoUploaderFilter, selectorFns.uploaderUid])
+        this.videoUploaderFilter.isEnable &&
+            blackPairs.push([this.videoUploaderFilter, this.videoUploaderFilter.blockedAuthor])
         this.videoUploaderKeywordFilter.isEnable &&
             blackPairs.push([this.videoUploaderKeywordFilter, selectorFns.uploader])
 
@@ -502,9 +504,9 @@ export const videoFilterChannelHandler: ContextMenuTargetHandler = (target: HTML
             .querySelector('.bili-video-card__text:last-child')
             ?.textContent?.split(' · ')[0]
             .trim()
-        const uid = uidFromSpaceUrl(owner.getAttribute('href'))
-
-        mainFilter.videoUploaderFilter.addMenu(menus, uid, uploader, () => mainFilter.checkFull())
+        const uid = mainFilter.videoUploaderFilter.addAuthorMenu(menus, target, owner, uploader, () =>
+            mainFilter.checkFull(),
+        )
         if (uploader && mainFilter.videoUploaderWhiteFilter.isEnable) {
             menus.push({
                 name: `将UP主加入白名单`,

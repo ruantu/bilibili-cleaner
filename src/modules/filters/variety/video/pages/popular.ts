@@ -1,5 +1,6 @@
 import { coreCheck } from '@/modules/filters/core/core'
-import { UidFilter, normalizeUid, uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { normalizeUid } from '@/modules/filters/core/uid'
+import { VideoUidFilter } from '../authors'
 import config from '@/config'
 import { Group } from '@/types/collection'
 import { ContextMenuTargetHandler, FilterContextMenu, IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
@@ -60,7 +61,7 @@ const GM_KEYS = {
 }
 
 // 视频列表信息提取
-const getVideoData = (video: HTMLElement): any => {
+const getVideoData = (video: Element): any => {
     let videoData
     if (!video.classList.contains('rank-item')) {
         // 热门视频、每周必看
@@ -73,6 +74,23 @@ const getVideoData = (video: HTMLElement): any => {
     }
     return videoData
 }
+
+const singleUploaderUid = (video: Element) => {
+    // 排行榜按位置索引，切榜复用节点时列表数据与可见作品可能短暂不一致。
+    try {
+        const data = getVideoData(video)
+        const href = video
+            .querySelector('a.video-name, .info a[href*="/video/"], .video-card__content > a')
+            ?.getAttribute('href')
+        const bvid = href && matchBvid(href)
+        if (bvid && data?.bvid !== bvid) return undefined
+        return normalizeUid(data?.owner?.mid)
+    } catch {
+        // Vue 对象不可访问时保留其他菜单。
+        return undefined
+    }
+}
+
 const selectorFns = {
     title: (video: HTMLElement): SelectorResult => {
         return getVideoData(video)?.title
@@ -82,11 +100,6 @@ const selectorFns = {
     },
     uploader: (video: HTMLElement): SelectorResult => {
         return getVideoData(video)?.owner?.name
-    },
-    uploaderUid: (video: HTMLElement) => {
-        const upName = video.querySelector('.up-name')
-        const link = upName?.closest('a') ?? upName?.querySelector('a')
-        return uidFromSpaceUrl(link?.getAttribute('href')) ?? normalizeUid(getVideoData(video)?.owner?.mid)
     },
     duration: (video: HTMLElement): SelectorResult => {
         return getVideoData(video)?.duration
@@ -115,7 +128,11 @@ class VideoFilterPopular implements IMainFilter {
     videoBvidFilter = new VideoBvidFilter()
     videoDurationFilter = new VideoDurationFilter()
     videoTitleFilter = new VideoTitleFilter()
-    videoUploaderFilter = new UidFilter('video')
+    videoUploaderFilter = new VideoUidFilter({
+        work: '.video-card, .rank-item',
+        owner: '.up-name',
+        singleUid: singleUploaderUid,
+    })
     videoUploaderKeywordFilter = new VideoUploaderKeywordFilter()
     videoQualityFilter = new VideoQualityFilter()
     videoDimensionFilter = new VideoDimensionFilter()
@@ -128,7 +145,7 @@ class VideoFilterPopular implements IMainFilter {
         this.videoBvidFilter.setParam(GM_getValue(GM_KEYS.black.bvid.valueKey, []))
         this.videoDurationFilter.setParam(GM_getValue(GM_KEYS.black.duration.valueKey, 0))
         this.videoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
-        this.videoUploaderFilter.load()
+        this.videoUploaderFilter.load(() => this.checkFull())
         this.videoUploaderKeywordFilter.setParam(GM_getValue(GM_KEYS.black.uploaderKeyword.valueKey, []))
         this.videoQualityFilter.setParam(GM_getValue(GM_KEYS.black.quality.valueKey, 0))
         // 白名单
@@ -184,7 +201,8 @@ class VideoFilterPopular implements IMainFilter {
         const blackPairs: SubFilterPair[] = []
         this.videoDurationFilter.isEnable && blackPairs.push([this.videoDurationFilter, selectorFns.duration])
         this.videoTitleFilter.isEnable && blackPairs.push([this.videoTitleFilter, selectorFns.title])
-        this.videoUploaderFilter.isEnable && blackPairs.push([this.videoUploaderFilter, selectorFns.uploaderUid])
+        this.videoUploaderFilter.isEnable &&
+            blackPairs.push([this.videoUploaderFilter, this.videoUploaderFilter.blockedAuthor])
         this.videoUploaderKeywordFilter.isEnable &&
             blackPairs.push([this.videoUploaderKeywordFilter, selectorFns.uploader])
         this.videoDimensionFilter.isEnable && blackPairs.push([this.videoDimensionFilter, selectorFns.dimension])
@@ -522,9 +540,7 @@ export const videoFilterPopularHandler: ContextMenuTargetHandler = (target: HTML
     const upName = target.closest('.up-name')
     if (upName) {
         const uploader = upName.textContent?.trim()
-        const card = upName.closest<HTMLElement>('.video-card, .rank-item')
-        const uid = card && selectorFns.uploaderUid(card)
-        mainFilter.videoUploaderFilter.addMenu(menus, uid, uploader, () => mainFilter.checkFull())
+        mainFilter.videoUploaderFilter.addAuthorMenu(menus, target, upName, uploader, () => mainFilter.checkFull())
         if (uploader && mainFilter.videoUploaderWhiteFilter.isEnable) {
             menus.push({
                 name: `将UP主加入白名单`,

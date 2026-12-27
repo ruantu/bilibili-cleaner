@@ -1,24 +1,46 @@
 import config from '@/config'
 import { SubFilterPair } from '@/types/filter'
-import { hideEle, showEle } from '@/utils/tool'
+import { beginFilterCheck, hideEle, showEle } from '@/utils/tool'
 import { useThrottleFn } from '@vueuse/core'
 import { limitAsync } from 'es-toolkit/promise'
 
 // 限制并发
 const limit = limitAsync((fn: () => Promise<void>) => fn(), 10)
 
-const rawCheck = async (
+// 同一节流窗口内不同列表不能互相覆盖。一起唤醒，按元素跳过已被替代的请求。
+const pending: (() => void)[] = []
+const startBatch = useThrottleFn(() => {
+    for (const start of pending.splice(0)) start()
+}, 100, true)
+
+/**
+ * 对元素并发检测。普通过滤可由白名单豁免，强制黑名单优先。
+ * @param enableFilterVisitSign 是否标记已检测过
+ * @param hideMode style 用 display 隐藏，sign 用属性隐藏
+ * @param noThrottle 需要立即获取过滤结果时跳过节流
+ */
+export const coreCheck = async (
     elements: HTMLElement[],
     enableFilterVisitSign = true,
     hideMode: 'style' | 'sign',
     blackPairs: SubFilterPair[],
     whitePairs?: SubFilterPair[],
     forceBlackPairs?: SubFilterPair[],
+    noThrottle?: boolean,
 ): Promise<Set<number>> => {
+    const current = beginFilterCheck(elements)
+    if (!noThrottle) {
+        await new Promise<void>((resolve) => {
+            pending.push(resolve)
+            void startBatch()
+        })
+    }
     const toHideIdx = new Set<number>()
+    if (!elements.some(current)) return toHideIdx
 
     const tasks = elements.map((el, idx) =>
         limit(async () => {
+            if (!current(el)) return
             const blackTasks: Promise<void>[] = []
             blackPairs.forEach((pair) => {
                 blackTasks.push(pair[0].check(el, pair[1]))
@@ -50,44 +72,17 @@ const rawCheck = async (
     await Promise.all(tasks)
         .catch(() => {})
         .finally(() => {
+            for (const idx of toHideIdx) {
+                if (!current(elements[idx])) toHideIdx.delete(idx)
+            }
             // 隐藏元素、标记已访问
             requestAnimationFrame(() => {
                 for (let i = 0; i < elements.length; i++) {
+                    if (!current(elements[i])) continue
                     toHideIdx.has(i) ? hideEle(elements[i], hideMode) : showEle(elements[i], hideMode)
                     enableFilterVisitSign && elements[i].setAttribute(config.filterVisitSign, '')
                 }
             })
         })
     return toHideIdx
-}
-
-const throttledCheck = useThrottleFn(rawCheck, 100, true)
-
-/**
- * 检测元素列表中每个元素是否合法, 隐藏不合法的元素
- * 对选取出的元素内容进行并发检测
- * @param elements 元素列表
- * @param enableFilterVisitSign 是否标记已检测过
- * @param hideMode 隐藏模式，style 用display none隐藏，sign 用 attribute 隐藏
- * @param blackPairs 黑名单过滤器与使用的选择函数列表
- * @param whitePairs 白名单过滤器与使用的选择函数列表
- * @param forceBlackPairs 高权限黑名单过滤器与使用的选择函数列表
- * @param noThrottle 是否节流
- */
-export const coreCheck = async (
-    elements: HTMLElement[],
-    enableFilterVisitSign = true,
-    hideMode: 'style' | 'sign',
-    blackPairs: SubFilterPair[],
-    whitePairs?: SubFilterPair[],
-    forceBlackPairs?: SubFilterPair[],
-    noThrottle?: boolean,
-): Promise<Set<number>> => {
-    if (noThrottle) {
-        return rawCheck(elements, enableFilterVisitSign, hideMode, blackPairs, whitePairs, forceBlackPairs)
-    }
-    return (
-        (await throttledCheck(elements, enableFilterVisitSign, hideMode, blackPairs, whitePairs, forceBlackPairs)) ??
-        new Set<number>()
-    )
 }

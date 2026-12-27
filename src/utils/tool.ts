@@ -123,8 +123,17 @@ export const calcQuality = (ratio: number): number => {
     return ans > 0 ? ans : 0
 }
 
+// 排队的检查和动画帧只可更新本轮仍负责的卡片。直接显示或隐藏也会取消旧检查。
+const pendingChecks = new WeakMap<HTMLElement, symbol>()
+export const beginFilterCheck = (elements: HTMLElement[]) => {
+    const batch = Symbol()
+    for (const element of elements) pendingChecks.set(element, batch)
+    return (element: HTMLElement) => pendingChecks.get(element) === batch
+}
+
 // 隐藏元素
 export const hideEle = (ele: HTMLElement, hideMode: 'style' | 'sign') => {
+    pendingChecks.delete(ele)
     if (hideMode === 'sign') {
         // 避免和 greasyfork.org/scripts/481629 冲突
         ele.setAttribute(config.filterHideSign, '')
@@ -134,6 +143,7 @@ export const hideEle = (ele: HTMLElement, hideMode: 'style' | 'sign') => {
 }
 // 显示元素
 export const showEle = (ele: HTMLElement, hideMode: 'style' | 'sign') => {
+    pendingChecks.delete(ele)
     if (hideMode === 'sign') {
         ele.removeAttribute(config.filterHideSign)
     } else {

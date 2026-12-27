@@ -53,14 +53,7 @@ const GM_KEYS = {
 }
 
 // 动态信息提取
-let isAllDyn = true // 是否为全部动态
 const selectorFns = {
-    uploader: (dyn: HTMLElement): SelectorResult => {
-        if (!isAllDyn) {
-            return undefined
-        }
-        return dynamicUid(dyn)
-    },
     duration: (dyn: HTMLElement): SelectorResult => {
         const time = dyn
             .querySelector('.bili-dyn-card-video__cover-shadow .duration-time, .bili-dyn-card-video__duration')
@@ -94,6 +87,7 @@ const selectorFns = {
 
 class DynamicFilterDynamic implements IMainFilter {
     target: HTMLElement | undefined
+    private allPublishers = false
 
     // 黑名单
     dynUploaderFilter = uploaderFilter
@@ -108,7 +102,7 @@ class DynamicFilterDynamic implements IMainFilter {
 
     init() {
         // 黑名单
-        this.dynUploaderFilter.load()
+        this.dynUploaderFilter.load(refreshDynamicMain)
         this.dynDurationFilter.setParam(GM_getValue(GM_KEYS.black.duration.valueKey, 0))
         this.dynVideoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
         this.dynContentFilter.setParam(GM_getValue(GM_KEYS.black.content.valueKey, []))
@@ -134,8 +128,12 @@ class DynamicFilterDynamic implements IMainFilter {
         }
         const timer = performance.now()
 
-        // 是否选中全部动态
-        isAllDyn = !!this.target.querySelector('.bili-dyn-list-tabs')
+        // 切换全部动态与单个发布人时，即使卡片完全复用也必须重判。
+        const allPublishers = !!this.target.querySelector('.bili-dyn-list-tabs')
+        if (allPublishers !== this.allPublishers) {
+            this.allPublishers = allPublishers
+            mode = 'full'
+        }
 
         // 提取元素
         let selector = `.bili-dyn-list__item`
@@ -156,7 +154,7 @@ class DynamicFilterDynamic implements IMainFilter {
                 logger.debug(
                     [
                         `DynamicFilterDynamic`,
-                        `hasUploaderUid: ${!!selectorFns.uploader(v)}`,
+                        `hasUploaderUid: ${!!dynamicUid(v)}`,
                         `title: ${selectorFns.title(v)}`,
                         `duration: ${selectorFns.duration(v)}`,
                         `content: ${selectorFns.content(v)}`,
@@ -173,7 +171,9 @@ class DynamicFilterDynamic implements IMainFilter {
 
         // 构建黑白检测任务
         const blackPairs: SubFilterPair[] = []
-        this.dynUploaderFilter.isEnable && blackPairs.push([this.dynUploaderFilter, selectorFns.uploader])
+        if (allPublishers && this.dynUploaderFilter.isEnable) {
+            blackPairs.push([this.dynUploaderFilter, dynamicUid])
+        }
         this.dynDurationFilter.isEnable && blackPairs.push([this.dynDurationFilter, selectorFns.duration])
         this.dynVideoTitleFilter.isEnable && blackPairs.push([this.dynVideoTitleFilter, selectorFns.title])
         this.dynContentFilter.isEnable && blackPairs.push([this.dynContentFilter, selectorFns.content])
@@ -228,9 +228,16 @@ class DynamicFilterDynamic implements IMainFilter {
             new MutationObserver((changes) => {
                 // 列表可能先渲染正文，稍后才补齐发布人或动态 ID。仅重查发生变化的卡片。
                 if (this.dynUploaderFilter.isEnable) {
-                    for (const { target } of changes) {
+                    for (const { target, addedNodes } of changes) {
                         if (target instanceof Element && !target.closest('.bili-dyn-content')) {
                             target.closest('.bili-dyn-list__item')?.removeAttribute(config.filterVisitSign)
+                        }
+                        // 节点可能在脱离列表期间更换了内容，重新插入时不沿用访问标记。
+                        for (const node of addedNodes ?? []) {
+                            if (!(node instanceof Element)) continue
+                            if (node.matches('.bili-dyn-list__item')) node.removeAttribute(config.filterVisitSign)
+                            const visited = node.querySelectorAll(`.bili-dyn-list__item[${config.filterVisitSign}]`)
+                            for (const card of visited) card.removeAttribute(config.filterVisitSign)
                         }
                     }
                 }
@@ -247,15 +254,16 @@ class DynamicFilterDynamic implements IMainFilter {
 //==================================================================================================
 
 const mainFilter = new DynamicFilterDynamic()
+const refreshDynamicMain = () => mainFilter.checkFull()
 
 const refreshUploaders = () => {
-    mainFilter.checkFull()
+    refreshDynamicMain()
     refreshDynamicHeader()
 }
 
 export const dynamicFilterDynamicEntry = async () => {
     mainFilter.init()
-    registerFeed('all', () => mainFilter.checkFull())
+    registerFeed('all', refreshDynamicMain)
     mainFilter.observe()
 }
 
