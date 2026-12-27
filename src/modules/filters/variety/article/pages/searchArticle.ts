@@ -1,4 +1,5 @@
 import { coreCheck } from '@/modules/filters/core/core'
+import { UidFilter, uidFromSpaceUrl } from '@/modules/filters/core/uid'
 import config from '@/config'
 import { Group } from '@/types/collection'
 import { ContextMenuTargetHandler, FilterContextMenu, IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
@@ -6,14 +7,13 @@ import { logger } from '@/utils/logger'
 import { GM_getValue, GM_setValue } from '$'
 import { uniq } from 'es-toolkit/array'
 import { showEle, waitForEle } from '@/utils/tool'
-import { ArticleAuthorFilter, ArticleAuthorKeywordFilter, ArticleTitleKeywordFilter } from '../subFilters/black'
+import { ArticleAuthorKeywordFilter, ArticleTitleKeywordFilter } from '../subFilters/black'
 import { ArticleAuthorWhiteFilter, ArticleTitleKeywordWhiteFilter } from '../subFilters/white'
 
 const GM_KEYS = {
     black: {
         author: {
             statusKey: 'search-article-author-filter-status',
-            valueKey: 'global-article-author-filter-value',
         },
         authorKeyword: {
             statusKey: 'search-article-author-keyword-filter-status',
@@ -36,7 +36,13 @@ const GM_KEYS = {
     },
 }
 
+const authorUid = (author: Element | null) => {
+    const link = author?.matches('a') ? author : author?.querySelector('a[href]')
+    return uidFromSpaceUrl(link?.getAttribute('href'))
+}
+
 const selectorFns = {
+    uid: (card: HTMLElement): SelectorResult => authorUid(card.querySelector('.atc-author')),
     author: (card: HTMLElement): SelectorResult => {
         return card.querySelector('.atc-author .lh_xs')?.textContent?.trim()
     },
@@ -47,19 +53,18 @@ const selectorFns = {
 
 class ArticleFilterSearch implements IMainFilter {
     target: HTMLElement | undefined
-    articleAuthorFilter = new ArticleAuthorFilter()
+    articleAuthorFilter = new UidFilter('article')
     articleAuthorKeywordFilter = new ArticleAuthorKeywordFilter()
     articleAuthorWhiteFilter = new ArticleAuthorWhiteFilter()
     articleTitleKeywordFilter = new ArticleTitleKeywordFilter()
     articleTitleKeywordWhiteFilter = new ArticleTitleKeywordWhiteFilter()
 
     init() {
-        const blacklist = GM_getValue<string[]>(GM_KEYS.black.author.valueKey, [])
+        this.articleAuthorFilter.load()
         const keywordBlacklist = GM_getValue<string[]>(GM_KEYS.black.authorKeyword.valueKey, [])
         const titleKeywordBlacklist = GM_getValue<string[]>(GM_KEYS.black.title.valueKey, [])
         const whitelist = GM_getValue<string[]>(GM_KEYS.white.author.valueKey, [])
         const titleKeywordWhitelist = GM_getValue<string[]>(GM_KEYS.white.title.valueKey, [])
-        this.articleAuthorFilter.setParam(blacklist)
         this.articleAuthorKeywordFilter.setParam(keywordBlacklist)
         this.articleTitleKeywordFilter.setParam(titleKeywordBlacklist)
         this.articleAuthorWhiteFilter.setParam(whitelist)
@@ -109,7 +114,7 @@ class ArticleFilterSearch implements IMainFilter {
         }
 
         const blackPairs: SubFilterPair[] = []
-        this.articleAuthorFilter.isEnable && blackPairs.push([this.articleAuthorFilter, selectorFns.author])
+        this.articleAuthorFilter.isEnable && blackPairs.push([this.articleAuthorFilter, selectorFns.uid])
         this.articleAuthorKeywordFilter.isEnable &&
             blackPairs.push([this.articleAuthorKeywordFilter, selectorFns.author])
         this.articleTitleKeywordFilter.isEnable && blackPairs.push([this.articleTitleKeywordFilter, selectorFns.title])
@@ -139,7 +144,7 @@ class ArticleFilterSearch implements IMainFilter {
 
             new MutationObserver(() => {
                 this.checkFilter()
-            }).observe(this.target, { childList: true, subtree: true })
+            }).observe(this.target, { childList: true, subtree: true, attributeFilter: ['href'] })
         })
     }
 
@@ -167,7 +172,7 @@ export const articleFilterGroups: Group[] = [
             {
                 type: 'switch',
                 id: GM_KEYS.black.author.statusKey,
-                name: '启用 专栏作者过滤 (右键单击专栏作者)',
+                name: '启用 专栏作者 UID 过滤 (右键单击专栏作者)',
                 defaultEnable: true,
                 noStyle: true,
                 enableFn: () => {
@@ -179,18 +184,7 @@ export const articleFilterGroups: Group[] = [
                     mainFilter.checkFull()
                 },
             },
-            {
-                type: 'editor',
-                id: GM_KEYS.black.author.valueKey,
-                name: '编辑 专栏作者黑名单',
-                description: ['右键屏蔽的专栏作者会出现在首行'],
-                editorTitle: '专栏作者 黑名单',
-                editorDescription: ['每行一个专栏作者昵称，保存时自动去重'],
-                saveFn: async () => {
-                    mainFilter.articleAuthorFilter.setParam(GM_getValue(GM_KEYS.black.author.valueKey, []))
-                    mainFilter.checkFull()
-                },
-            },
+            mainFilter.articleAuthorFilter.editor(() => mainFilter.checkFull()),
             {
                 type: 'switch',
                 id: GM_KEYS.black.authorKeyword.statusKey,
@@ -328,47 +322,28 @@ export const articleFilterHandler: ContextMenuTargetHandler = (target: HTMLEleme
     const authorEl = target.closest('.atc-author')
     if (authorEl) {
         const author = authorEl.querySelector('.lh_xs')?.textContent?.trim()
-        const url = authorEl.querySelector<HTMLAnchorElement>('a')?.href?.trim()
-        const spaceUrl = url?.match(/space\.bilibili\.com\/\d+/)?.[0]
-
-        if (author) {
-            if (mainFilter.articleAuthorFilter.isEnable) {
-                menus.push({
-                    name: `屏蔽专栏作者：${author}`,
-                    fn: async () => {
-                        try {
-                            mainFilter.articleAuthorFilter.addParam(author)
-                            mainFilter.checkFull()
-                            const arr: string[] = GM_getValue(GM_KEYS.black.author.valueKey, [])
-                            arr.unshift(author)
-                            GM_setValue(GM_KEYS.black.author.valueKey, uniq(arr))
-                        } catch (err) {
-                            logger.error(`articleFilterHandler add author ${author} failed`, err)
-                        }
-                    },
-                })
-            }
-            if (mainFilter.articleAuthorWhiteFilter.isEnable) {
-                menus.push({
-                    name: `将专栏作者加入白名单`,
-                    fn: async () => {
-                        try {
-                            mainFilter.articleAuthorWhiteFilter.addParam(author)
-                            mainFilter.checkFull()
-                            const arr: string[] = GM_getValue(GM_KEYS.white.author.valueKey, [])
-                            arr.unshift(author)
-                            GM_setValue(GM_KEYS.white.author.valueKey, uniq(arr))
-                        } catch (err) {
-                            logger.error(`articleFilterHandler add white author ${author} failed`, err)
-                        }
-                    },
-                })
-            }
+        const uid = authorUid(authorEl)
+        mainFilter.articleAuthorFilter.addMenu(menus, uid, author, () => mainFilter.checkFull())
+        if (author && mainFilter.articleAuthorWhiteFilter.isEnable) {
+            menus.push({
+                name: `将专栏作者加入白名单`,
+                fn: async () => {
+                    try {
+                        mainFilter.articleAuthorWhiteFilter.addParam(author)
+                        mainFilter.checkFull()
+                        const arr: string[] = GM_getValue(GM_KEYS.white.author.valueKey, [])
+                        arr.unshift(author)
+                        GM_setValue(GM_KEYS.white.author.valueKey, uniq(arr))
+                    } catch (err) {
+                        logger.error(`articleFilterHandler add white author ${author} failed`, err)
+                    }
+                },
+            })
         }
-        if (spaceUrl && (mainFilter.articleAuthorFilter.isEnable || mainFilter.articleAuthorWhiteFilter.isEnable)) {
+        if (uid && (mainFilter.articleAuthorFilter.isEnable || mainFilter.articleAuthorWhiteFilter.isEnable)) {
             menus.push({
                 name: `复制主页链接`,
-                fn: () => navigator.clipboard.writeText(`https://${spaceUrl}`),
+                fn: () => navigator.clipboard.writeText(`https://space.bilibili.com/${uid}`),
             })
         }
     }

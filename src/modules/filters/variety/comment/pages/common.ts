@@ -1,4 +1,5 @@
 import { coreCheck } from '@/modules/filters/core/core'
+import { normalizeUid, UidFilter } from '@/modules/filters/core/uid'
 import config from '@/config'
 import emojiRegex from 'emoji-regex-xs'
 import { Group } from '@/types/collection'
@@ -13,7 +14,7 @@ import {
     isPageVideo,
 } from '@/utils/pageType'
 import ShadowInstance from '@/utils/shadow'
-import { GM_getValue, GM_setValue } from '$'
+import { GM_getValue } from '$'
 import { showEle } from '@/utils/tool'
 import { uniq } from 'es-toolkit/array'
 import { clamp } from 'es-toolkit/math'
@@ -30,7 +31,6 @@ import {
     CommentNoFaceFilter,
     CommentNoteFilter,
     CommentChainFilter,
-    CommentUsernameFilter,
     CommentUsernameKeywordFilter,
 } from '../subFilters/black'
 import {
@@ -46,9 +46,8 @@ import { escapeRegExp } from 'es-toolkit/string'
 
 const GM_KEYS = {
     black: {
-        username: {
+        uid: {
             statusKey: 'video-comment-username-filter-status',
-            valueKey: 'global-comment-username-filter-value',
         },
         usernameKeyword: {
             statusKey: 'video-comment-username-keyword-filter-status',
@@ -192,7 +191,22 @@ const getPureCommentMessage = (comment: HTMLElement): string => {
 // 记录当前评论区已被过滤的二级评论及其连坐层级
 const commentRpidLevelMap = new Map<string, number>()
 
+// 用户名位于嵌套的 Shadow DOM 内。只认最近的评论，二级回复不能回退到主楼作者。
+const findComment = (target: HTMLElement): HTMLElement | undefined => {
+    let node: Element | undefined = target
+    while (node) {
+        if (node.tagName === 'BILI-COMMENT-REPLY-RENDERER' || node.tagName === 'BILI-COMMENT-THREAD-RENDERER') {
+            return node as HTMLElement
+        }
+        node = node.parentElement ?? (node.getRootNode() as ShadowRoot).host
+    }
+}
+
 const selectorFns = {
+    uid: (comment: HTMLElement): string | undefined => {
+        const data = (comment as any).__data
+        return normalizeUid(data?.member?.mid) ?? normalizeUid(data?.mid)
+    },
     username: (comment: HTMLElement): SelectorResult => {
         return (comment as any).__data?.member?.uname?.trim()
     },
@@ -324,7 +338,7 @@ class CommentFilterCommon implements IMainFilter {
     target: HTMLElement | undefined
 
     // 黑名单
-    commentUsernameFilter = new CommentUsernameFilter()
+    commentUidFilter = new UidFilter('comment')
     commentUsernameKeywordFilter = new CommentUsernameKeywordFilter()
     commentContentFilter = new CommentContentFilter()
     commentAdFilter = new CommentAdFilter()
@@ -349,7 +363,7 @@ class CommentFilterCommon implements IMainFilter {
 
     init() {
         // 黑名单
-        this.commentUsernameFilter.setParam(GM_getValue(GM_KEYS.black.username.valueKey, []))
+        this.commentUidFilter.load()
         this.commentUsernameKeywordFilter.setParam(GM_getValue(GM_KEYS.black.usernameKeyword.valueKey, []))
         this.commentContentFilter.setParam(GM_getValue(GM_KEYS.black.content.valueKey, []))
         this.commentLevelFilter.setParam(GM_getValue(GM_KEYS.black.level.valueKey, 0))
@@ -379,7 +393,7 @@ class CommentFilterCommon implements IMainFilter {
         const timer = performance.now()
         let revertAll = false
         if (!(
-            this.commentUsernameFilter.isEnable ||
+            this.commentUidFilter.isEnable ||
             this.commentUsernameKeywordFilter.isEnable ||
             this.commentContentFilter.isEnable ||
             this.commentAdFilter.isEnable ||
@@ -438,7 +452,7 @@ class CommentFilterCommon implements IMainFilter {
         }
 
         const blackPairs: SubFilterPair[] = []
-        this.commentUsernameFilter.isEnable && blackPairs.push([this.commentUsernameFilter, selectorFns.username])
+        this.commentUidFilter.isEnable && blackPairs.push([this.commentUidFilter, selectorFns.uid])
         this.commentUsernameKeywordFilter.isEnable &&
             blackPairs.push([this.commentUsernameKeywordFilter, selectorFns.username])
         this.commentContentFilter.isEnable && blackPairs.push([this.commentContentFilter, selectorFns.content])
@@ -491,7 +505,7 @@ class CommentFilterCommon implements IMainFilter {
         }
         let revertAll = false
         if (!(
-            this.commentUsernameFilter.isEnable ||
+            this.commentUidFilter.isEnable ||
             this.commentUsernameKeywordFilter.isEnable ||
             this.commentContentFilter.isEnable ||
             this.commentAdFilter.isEnable ||
@@ -547,7 +561,7 @@ class CommentFilterCommon implements IMainFilter {
         }
 
         const blackPairs: SubFilterPair[] = []
-        this.commentUsernameFilter.isEnable && blackPairs.push([this.commentUsernameFilter, selectorFns.username])
+        this.commentUidFilter.isEnable && blackPairs.push([this.commentUidFilter, selectorFns.uid])
         this.commentUsernameKeywordFilter.isEnable &&
             blackPairs.push([this.commentUsernameKeywordFilter, selectorFns.username])
         this.commentContentFilter.isEnable && blackPairs.push([this.commentContentFilter, selectorFns.content])
@@ -660,30 +674,19 @@ export const commentFilterCommonGroups: Group[] = [
         items: [
             {
                 type: 'switch',
-                id: GM_KEYS.black.username.statusKey,
-                name: '启用 评论用户过滤 (右键单击用户名)',
+                id: GM_KEYS.black.uid.statusKey,
+                name: '启用 评论用户 UID 过滤 (右键单击用户名)',
                 noStyle: true,
                 enableFn: () => {
-                    mainFilter.commentUsernameFilter.enable()
+                    mainFilter.commentUidFilter.enable()
                     mainFilter.check('full')
                 },
                 disableFn: () => {
-                    mainFilter.commentUsernameFilter.disable()
+                    mainFilter.commentUidFilter.disable()
                     mainFilter.check('full')
                 },
             },
-            {
-                type: 'editor',
-                id: GM_KEYS.black.username.valueKey,
-                name: '编辑 评论用户黑名单',
-                description: ['本黑名单与UP主黑名单互不影响', '右键屏蔽的用户会出现在首行'],
-                editorTitle: '评论区 用户黑名单',
-                editorDescription: ['每行一个用户名，保存时自动去重'],
-                saveFn: async () => {
-                    mainFilter.commentUsernameFilter.setParam(GM_getValue(GM_KEYS.black.username.valueKey, []))
-                    mainFilter.check('full')
-                },
-            },
+            mainFilter.commentUidFilter.editor(() => mainFilter.check('full')),
             {
                 type: 'switch',
                 id: GM_KEYS.black.usernameKeyword.statusKey,
@@ -702,7 +705,7 @@ export const commentFilterCommonGroups: Group[] = [
                 type: 'editor',
                 id: GM_KEYS.black.usernameKeyword.valueKey,
                 name: '编辑 评论用户昵称关键词黑名单',
-                editorTitle: '评论区 用户黑名单',
+                editorTitle: '评论用户昵称关键词 黑名单',
                 editorDescription: [
                     '每行一个关键词或正则，不区分大小写、全半角',
                     '请勿使用过于激进的关键词或正则',
@@ -1100,22 +1103,10 @@ export const commentFilterCommonHandler: ContextMenuTargetHandler = (target: HTM
         target.classList.contains('user-name') ||
         target.classList.contains('sub-user-name')
     ) {
-        const username = target.textContent?.trim()
-        if (username && mainFilter.commentUsernameFilter.isEnable) {
-            menus.push({
-                name: `屏蔽用户：${username}`,
-                fn: async () => {
-                    try {
-                        mainFilter.commentUsernameFilter.addParam(username)
-                        mainFilter.check('full')
-                        const arr: string[] = GM_getValue(GM_KEYS.black.username.valueKey, [])
-                        arr.unshift(username)
-                        GM_setValue(GM_KEYS.black.username.valueKey, uniq(arr))
-                    } catch (err) {
-                        logger.error(`commentFilterCommonHandler add username ${username} failed`, err)
-                    }
-                },
-            })
+        const comment = findComment(target)
+        if (comment) {
+            const uid = selectorFns.uid(comment)
+            mainFilter.commentUidFilter.addMenu(menus, uid, target.textContent?.trim(), () => mainFilter.check('full'))
         }
     }
     return menus

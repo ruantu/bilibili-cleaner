@@ -3,15 +3,12 @@ import config from '@/config'
 import { IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
 import { logger } from '@/utils/logger'
 import { GM_getValue } from '$'
-import { DynContentFilter, DynUploaderFilter, DynVideoTitleFilter } from '../subFilters/black'
+import { DynContentFilter, DynVideoTitleFilter } from '../subFilters/black'
 import { DynContentWhiteFilter, DynVideoTitleWhiteFilter } from '../subFilters/white'
+import { headerUid, registerFeed, uploaderFilter, uploaderStatusKey } from '../uid'
 
 const GM_KEYS = {
     black: {
-        uploader: {
-            statusKey: 'dyn-uploader-filter-status',
-            valueKey: 'dyn-uploader-filter-value',
-        },
         title: {
             statusKey: 'dyn-title-keyword-filter-status',
             valueKey: 'global-title-keyword-filter-value',
@@ -35,9 +32,7 @@ const GM_KEYS = {
 
 // 动态信息提取
 const selectorFns = {
-    uploader: (dyn: HTMLElement): SelectorResult => {
-        return dyn.querySelector('.user-name')?.textContent?.trim()
-    },
+    uploader: headerUid,
     title: (dyn: HTMLElement): SelectorResult => {
         return dyn.querySelector('.all-in-one-article-title:not(:has(.article-tag))')?.textContent?.trim()
     },
@@ -50,7 +45,7 @@ class DynamicFilterHeader implements IMainFilter {
     target: HTMLElement | undefined
 
     // 黑名单
-    dynUploaderFilter = new DynUploaderFilter()
+    dynUploaderFilter = uploaderFilter
     dynVideoTitleFilter = new DynVideoTitleFilter()
     dynContentFilter = new DynContentFilter()
     // 白名单
@@ -59,7 +54,7 @@ class DynamicFilterHeader implements IMainFilter {
 
     init() {
         // 黑名单
-        this.dynUploaderFilter.setParam(GM_getValue(GM_KEYS.black.uploader.valueKey, []))
+        this.dynUploaderFilter.load()
         this.dynVideoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
         this.dynContentFilter.setParam(GM_getValue(GM_KEYS.black.content.valueKey, []))
         // 白名单
@@ -67,7 +62,7 @@ class DynamicFilterHeader implements IMainFilter {
         this.dynContentWhiteFilter.setParam(GM_getValue(GM_KEYS.white.content.valueKey, []))
     }
 
-    async check(mode?: 'full' | 'incr') {
+    async check(mode?: 'full' | 'incr', noThrottle = false) {
         if (!this.target) {
             return
         }
@@ -88,7 +83,7 @@ class DynamicFilterHeader implements IMainFilter {
                 logger.debug(
                     [
                         `DynamicFilterHeader`,
-                        `uploader: ${selectorFns.uploader(v)}`,
+                        `hasUploaderUid: ${!!selectorFns.uploader(v)}`,
                         `title: ${selectorFns.title(v)}`,
                         `content: ${selectorFns.content(v)}`,
                     ].join('\n'),
@@ -107,13 +102,13 @@ class DynamicFilterHeader implements IMainFilter {
         this.dynContentWhiteFilter.isEnable && whitePairs.push([this.dynContentWhiteFilter, selectorFns.content])
 
         // 检测
-        const blackIdxSet = await coreCheck(dyns, true, 'style', blackPairs, whitePairs)
+        const blackIdxSet = await coreCheck(dyns, true, 'style', blackPairs, whitePairs, undefined, noThrottle)
         const time = (performance.now() - timer).toFixed(1)
         logger.debug(`DynamicFilterHeader hide ${blackIdxSet.size} in ${dyns.length} dyns, mode=${mode}, time=${time}`)
     }
 
-    checkFull() {
-        this.check('full').catch((err) => {
+    checkFull(noThrottle = false) {
+        this.check('full', noThrottle).catch((err) => {
             logger.error('DynamicFilterHeader check full error', err)
         })
     }
@@ -136,7 +131,11 @@ class DynamicFilterHeader implements IMainFilter {
                 this.checkFull()
                 new MutationObserver(() => {
                     this.checkFull()
-                }).observe(this.target, { childList: true, subtree: true })
+                }).observe(this.target, {
+                    childList: true,
+                    subtree: true,
+                    attributeFilter: ['href', 'data-uid', 'data-mid'],
+                })
             }
             ++cnt > 10 && clearInterval(id)
         }, 1000)
@@ -147,10 +146,14 @@ class DynamicFilterHeader implements IMainFilter {
 
 const mainFilter = new DynamicFilterHeader()
 
+// 与动态主列表联动时绕过共享节流，避免两次检查相互覆盖。
+export const refreshDynamicHeader = () => mainFilter.checkFull(true)
+
 export const dynamicFilterHeaderEntry = async () => {
     mainFilter.init()
+    registerFeed('nav', refreshDynamicHeader)
     mainFilter.observe()
-    if (GM_getValue(GM_KEYS.black.uploader.statusKey)) {
+    if (GM_getValue(uploaderStatusKey)) {
         mainFilter.dynUploaderFilter.enable()
     }
     if (GM_getValue(GM_KEYS.black.title.statusKey)) {

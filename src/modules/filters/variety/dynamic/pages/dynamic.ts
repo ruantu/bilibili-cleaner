@@ -4,25 +4,21 @@ import { Group } from '@/types/collection'
 import { ContextMenuTargetHandler, FilterContextMenu, IMainFilter, SelectorResult, SubFilterPair } from '@/types/filter'
 import { logger } from '@/utils/logger'
 import { isPageDynamic } from '@/utils/pageType'
-import { GM_getValue, GM_setValue } from '$'
-import { uniq } from 'es-toolkit/array'
+import { GM_getValue } from '$'
 import { convertTimeToSec, showEle, waitForEle } from '@/utils/tool'
 import {
     DynContentFilter,
     DynDurationFilter,
     DynDynVideoFilter,
     DynPlaybackFilter,
-    DynUploaderFilter,
     DynVideoTitleFilter,
 } from '../subFilters/black'
 import { DynContentWhiteFilter, DynVideoTitleWhiteFilter } from '../subFilters/white'
+import { dynamicUid, publisherTitle, registerFeed, uploaderFilter, uploaderStatusKey } from '../uid'
+import { refreshDynamicHeader } from './header'
 
 const GM_KEYS = {
     black: {
-        uploader: {
-            statusKey: 'dyn-uploader-filter-status',
-            valueKey: 'dyn-uploader-filter-value',
-        },
         duration: {
             statusKey: 'dyn-duration-filter-status',
             valueKey: 'global-duration-filter-value',
@@ -63,7 +59,7 @@ const selectorFns = {
         if (!isAllDyn) {
             return undefined
         }
-        return dyn.querySelector('.bili-dyn-title__text')?.textContent?.trim()
+        return dynamicUid(dyn)
     },
     duration: (dyn: HTMLElement): SelectorResult => {
         const time = dyn
@@ -100,7 +96,7 @@ class DynamicFilterDynamic implements IMainFilter {
     target: HTMLElement | undefined
 
     // 黑名单
-    dynUploaderFilter = new DynUploaderFilter()
+    dynUploaderFilter = uploaderFilter
     dynDurationFilter = new DynDurationFilter()
     dynVideoTitleFilter = new DynVideoTitleFilter()
     dynContentFilter = new DynContentFilter()
@@ -112,7 +108,7 @@ class DynamicFilterDynamic implements IMainFilter {
 
     init() {
         // 黑名单
-        this.dynUploaderFilter.setParam(GM_getValue(GM_KEYS.black.uploader.valueKey, []))
+        this.dynUploaderFilter.load()
         this.dynDurationFilter.setParam(GM_getValue(GM_KEYS.black.duration.valueKey, 0))
         this.dynVideoTitleFilter.setParam(GM_getValue(GM_KEYS.black.title.valueKey, []))
         this.dynContentFilter.setParam(GM_getValue(GM_KEYS.black.content.valueKey, []))
@@ -160,7 +156,7 @@ class DynamicFilterDynamic implements IMainFilter {
                 logger.debug(
                     [
                         `DynamicFilterDynamic`,
-                        `uploader: ${selectorFns.uploader(v)}`,
+                        `hasUploaderUid: ${!!selectorFns.uploader(v)}`,
                         `title: ${selectorFns.title(v)}`,
                         `duration: ${selectorFns.duration(v)}`,
                         `content: ${selectorFns.content(v)}`,
@@ -188,7 +184,15 @@ class DynamicFilterDynamic implements IMainFilter {
         this.dynContentWhiteFilter.isEnable && whitePairs.push([this.dynContentWhiteFilter, selectorFns.content])
 
         // 检测
-        const blackIdxSet = await coreCheck(filteredDyns, true, 'sign', blackPairs, whitePairs)
+        const blackIdxSet = await coreCheck(
+            filteredDyns,
+            true,
+            'sign',
+            blackPairs,
+            whitePairs,
+            undefined,
+            mode === 'full',
+        )
         const time = (performance.now() - timer).toFixed(1)
         logger.debug(
             `DynamicFilterDynamic hide ${blackIdxSet.size} in ${filteredDyns.length} dyns, mode=${mode}, time=${time}`,
@@ -221,9 +225,21 @@ class DynamicFilterDynamic implements IMainFilter {
             this.target = ele
             this.checkFull()
 
-            new MutationObserver(() => {
+            new MutationObserver((changes) => {
+                // 列表可能先渲染正文，稍后才补齐发布人或动态 ID。仅重查发生变化的卡片。
+                if (this.dynUploaderFilter.isEnable) {
+                    for (const { target } of changes) {
+                        if (target instanceof Element && !target.closest('.bili-dyn-content')) {
+                            target.closest('.bili-dyn-list__item')?.removeAttribute(config.filterVisitSign)
+                        }
+                    }
+                }
                 this.checkIncr()
-            }).observe(this.target, { childList: true, subtree: true })
+            }).observe(this.target, {
+                childList: true,
+                subtree: true,
+                attributeFilter: ['href', 'data-uid', 'data-mid', 'data-did'],
+            })
         })
     }
 }
@@ -232,8 +248,14 @@ class DynamicFilterDynamic implements IMainFilter {
 
 const mainFilter = new DynamicFilterDynamic()
 
+const refreshUploaders = () => {
+    mainFilter.checkFull()
+    refreshDynamicHeader()
+}
+
 export const dynamicFilterDynamicEntry = async () => {
     mainFilter.init()
+    registerFeed('all', () => mainFilter.checkFull())
     mainFilter.observe()
 }
 
@@ -243,30 +265,20 @@ export const dynamicFilterDynamicGroups: Group[] = [
         items: [
             {
                 type: 'switch',
-                id: GM_KEYS.black.uploader.statusKey,
-                name: '启用 动态发布人过滤 (右键单击用户名)',
+                id: uploaderStatusKey,
+                name: '启用 动态发布人 UID 过滤 (右键单击用户名)',
+                description: ['仅作用于全部动态和顶栏动态。首次启用后建议刷新，以便识别已加载的卡片。'],
                 noStyle: true,
                 enableFn: () => {
                     mainFilter.dynUploaderFilter.enable()
-                    mainFilter.checkFull()
+                    refreshUploaders()
                 },
                 disableFn: () => {
                     mainFilter.dynUploaderFilter.disable()
-                    mainFilter.checkFull()
+                    refreshUploaders()
                 },
             },
-            {
-                type: 'editor',
-                id: GM_KEYS.black.uploader.valueKey,
-                name: '编辑 动态发布用户黑名单',
-                editorTitle: '动态发布用户 黑名单',
-                description: ['右键屏蔽的用户会出现在首行'],
-                editorDescription: ['一行一个用户名，保存时自动去重'],
-                saveFn: async () => {
-                    mainFilter.dynUploaderFilter.setParam(GM_getValue(GM_KEYS.black.uploader.valueKey, []))
-                    mainFilter.checkFull()
-                },
-            },
+            mainFilter.dynUploaderFilter.editor(refreshUploaders),
         ],
     },
     {
@@ -478,24 +490,10 @@ export const dynamicFilterDynamicHandler: ContextMenuTargetHandler = (target: HT
         return []
     }
     const menus: FilterContextMenu[] = []
-    if (target.classList.contains('bili-dyn-title__text')) {
-        const uploader = target.textContent?.trim()
-        if (uploader && mainFilter.dynUploaderFilter.isEnable) {
-            menus.push({
-                name: `隐藏用户动态：${uploader}`,
-                fn: async () => {
-                    try {
-                        mainFilter.dynUploaderFilter.addParam(uploader)
-                        mainFilter.checkFull()
-                        const arr: string[] = GM_getValue(GM_KEYS.black.uploader.valueKey, [])
-                        arr.unshift(uploader)
-                        GM_setValue(GM_KEYS.black.uploader.valueKey, uniq(arr))
-                    } catch (err) {
-                        logger.error(`dynamicFilterDynamicHandler add uploader ${uploader} failed`, err)
-                    }
-                },
-            })
-        }
+    const title = target.closest('.bili-dyn-title__text')
+    const card = title?.closest<HTMLElement>('.bili-dyn-list__item')
+    if (card && title && title === publisherTitle(card)) {
+        mainFilter.dynUploaderFilter.addMenu(menus, dynamicUid(card), title.textContent?.trim(), refreshUploaders)
     }
     return menus
 }

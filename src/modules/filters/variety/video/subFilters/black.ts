@@ -16,8 +16,6 @@ export class VideoTitleFilter extends KeywordFilter {}
 
 export class VideoPubdateFilter extends NumberMaxFilter {}
 
-export class VideoUploaderFilter extends StringFilter {}
-
 export class VideoUploaderKeywordFilter extends KeywordFilter {}
 
 export class VideoViewsFilter extends NumberMinFilter {}

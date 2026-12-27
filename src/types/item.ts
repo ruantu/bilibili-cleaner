@@ -176,6 +176,12 @@ export interface IEditorItem extends IBaseItem<'editor'> {
     // 编辑器补充介绍
     editorDescription?: string[]
 
+    // 有旧昵称名单时，允许用户按需展开只读副本
+    legacyNameKey?: string
+
+    // 需要逐行校验的名单在关闭时整体保存，undefined 表示该行无效
+    normalizeLine?: (line: string) => string | undefined
+
     // 保存时运行函数
     saveFn: () => Promise<void> | void
 }
