@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { element, GM_setValue, hidden, listeners, observers, page, storage, tick, timing } from './mock-page.mjs'
+import { element, GM_setValue, hidden, listeners, observers, page, storage, tick } from './mock-page.mjs'
 
-// 将同一时间窗内的多次调用合并为最后一次执行，时机由测试显式控制。
-let delayed = false
-let flush
-timing.throttle = (fn) => (...args) => {
-    if (!delayed) return fn(...args)
-    flush = () => fn(...args)
-}
 const { UidFilter, uidFromSpaceUrl } = await import('@/modules/filters/core/uid')
-const { coreCheck } = await import('@/modules/filters/core/core')
-const { showEle } = await import('@/utils/tool')
+const { checkCards, scheduleCheck } = await import('@/modules/filters/core/core')
+const { uidListKey } = await import('@/utils/uid')
 
 beforeEach(() => storage.clear())
 
@@ -31,7 +24,7 @@ test('空间地址不能借助路径回退、更换域名、控制字符或反�
 
 test('跨标签更新去重，同名单订阅者都刷新，失焦期间漏掉的通知在聚焦或启用时补读', async () => {
     const filter = new UidFilter('video')
-    const key = filter.editor(() => {}).id
+    const key = uidListKey
     const focus = []
     const updates = []
     const refresh = () => updates.push('main')
@@ -42,98 +35,109 @@ test('跨标签更新去重，同名单订阅者都刷新，失焦期间漏掉�
         filter.load(() => updates.push('other'))
         filter.enable()
         assert.equal(listeners.get(key).size, 1)
+        updates.length = 0
         assert.equal(focus.length, 1)
         GM_setValue(key, ['111'], true)
         GM_setValue(key, ['0111', 111], true)
         assert.deepEqual(updates, ['main', 'other'])
-        await assert.rejects(filter.check({}, () => '111'))
+        assert.equal(filter.matches('111'), true)
         storage.set(key, ['222'])
         focus[0]()
         assert.deepEqual(updates, ['main', 'other', 'main', 'other'])
-        await filter.check({}, () => '111')
-        await assert.rejects(filter.check({}, () => '222'))
+        assert.equal(filter.matches('111'), false)
+        assert.equal(filter.matches('222'), true)
         filter.disable()
         storage.set(key, ['333'])
         filter.enable()
-        await filter.check({}, () => '222')
-        await assert.rejects(filter.check({}, () => '333'))
+        assert.equal(filter.matches('222'), false)
+        assert.equal(filter.matches('333'), true)
     } finally {
         delete globalThis.window
     }
 })
 
-test('同名单两个实例先后操作，菜单、内存和持久化保持一致', async () => {
+test('专栏添加、评论移除同一个 UID，菜单、内存和持久化保持一致', async () => {
     const a = new UidFilter('article')
-    const b = new UidFilter('article')
+    const b = new UidFilter('comment')
     a.enable()
     b.enable()
     const add = []
-    a.addMenu(add, 111, '模拟昵称', () => {})
+    a.addMenu(add, 111, '模拟昵称')
     add[0].fn()
     await tick()
-    await assert.rejects(b.check({}, () => '111'))
+    assert.equal(b.matches('111'), true)
     const remove = []
-    b.addMenu(remove, '111', '改名后', () => {})
+    b.addMenu(remove, '111', '改名后')
     assert.match(remove[0].name, /^解除屏蔽/)
     remove[0].fn()
     await tick()
-    await a.check({}, () => '111')
-    assert.deepEqual(storage.get('global-article-author-uid-filter-value'), [])
+    assert.equal(a.matches('111'), false)
+    assert.deepEqual(storage.get(uidListKey), [])
 })
 
-test('动画帧延后执行不能覆盖解除屏蔽、复用后的新结果或另一列表', async () => {
+test('同一帧跨列表重查互不覆盖，卡片复用和名单更改取最新值', () => {
     const prior = globalThis.requestAnimationFrame
     const frames = []
     globalThis.requestAnimationFrame = (fn) => frames.push(fn)
-    const reject = [{ check: () => Promise.reject() }, () => true]
     try {
-        for (const mode of ['sign', 'style']) {
-            const first = element()
-            const reused = element()
-            const other = element()
-            await coreCheck([first, reused, other], true, mode, [reject])
-            showEle(first, mode)
-            await coreCheck([reused], true, mode, [])
-            for (const fn of frames.splice(0).reverse()) fn()
-            assert.deepEqual([first, reused, other].map(hidden), [false, false, true])
-            assert.equal(first.hasAttribute('visited'), false)
-        }
+        const filter = new UidFilter('video')
+        storage.set(uidListKey, ['111'])
+        filter.enable()
+        const first = element({ mid: '111' })
+        const reused = element({ mid: '111' })
+        const other = element({ mid: '222' })
+        const mid = (el) => el.getAttribute('mid')
+        const fullChecks = []
+        const check = scheduleCheck((incremental) => {
+            fullChecks.push(!incremental)
+            checkCards([first, reused], filter, mid)
+        })
+        const otherCheck = scheduleCheck(() => checkCards([other], filter, mid, 'style'))
+        check(true)
+        check()
+        otherCheck()
+        check(true)
+        assert.equal(frames.length, 2)
+        reused.attributes.mid = '222'
+        GM_setValue(uidListKey, ['222'], true)
+        for (const fn of frames.splice(0).reverse()) fn()
+        assert.deepEqual(fullChecks, [true])
+        assert.deepEqual([first, reused, other].map(hidden), [false, true, true])
+        check()
+        otherCheck()
+        filter.disable()
+        for (const fn of frames.splice(0)) fn()
+        assert.deepEqual([first, reused, other].map(hidden), [false, false, false])
+        assert.equal(first.hasAttribute('visited'), false)
     } finally {
         globalThis.requestAnimationFrame = prior
     }
 })
 
-test('同一节流窗口内保留其他列表及未被替换的元素，只执行每张卡片的最新检查', async () => {
-    const a = element()
-    const b = element()
-    const c = element()
-    const d = element()
-    const reject = [{ check: () => Promise.reject() }, () => true]
-    delayed = true
-    try {
-        const full = coreCheck([a, b, d], true, 'sign', [reject])
-        const other = coreCheck([c], true, 'sign', [reject])
-        const incremental = coreCheck([b], true, 'sign', [])
-        showEle(d, 'sign')
-        flush()
-        assert.deepEqual([...(await full)], [0])
-        assert.deepEqual([...(await other)], [0])
-        assert.equal((await incremental).size, 0)
-        assert.deepEqual([a, b, c, d].map(hidden), [true, false, true, false])
-    } finally {
-        delayed = false
+test('作者数据读取失败时恢复当前卡片，不影响相邻作品或页面原有隐藏样式', () => {
+    const filter = new UidFilter('comment')
+    storage.set(uidListKey, ['111'])
+    filter.enable()
+    for (const mode of ['style', 'sign']) {
+        const card = element()
+        const other = element()
+        checkCards([card], filter, () => '111', mode)
+        assert.equal(hidden(card), true)
+        checkCards([card, other], filter, (current) => {
+            if (current === card) throw Error('暂时不可用')
+            return '111'
+        }, mode)
+        assert.deepEqual([hidden(card), hidden(other)], [false, true])
     }
-})
-
-test('异步检查未完成时复用卡片，过期结果不能写入 DOM 或返回旧命中索引', async () => {
-    const card = element()
-    let reject
-    const slow = { check: () => new Promise((_, fail) => { reject = fail }) }
-    const old = coreCheck([card], true, 'sign', [[slow, () => true]], [], [], true)
-    await coreCheck([card], true, 'sign', [], [], [], true)
-    reject()
-    assert.equal((await old).size, 0)
-    assert.equal(hidden(card), false)
+    const siteHidden = element()
+    siteHidden.style.display = 'none'
+    checkCards([siteHidden], filter, () => undefined, 'style')
+    assert.equal(hidden(siteHidden), true)
+    const flex = element()
+    flex.style.display = 'flex'
+    checkCards([flex], filter, () => '111', 'style')
+    checkCards([flex], filter, () => undefined, 'style')
+    assert.equal(flex.style.display, 'flex')
 })
 
 test('专栏搜索逐列表识别作者，跳过非空间链接，右键批量操作不包含相邻作品，外部改动和复用均重判', async () => {

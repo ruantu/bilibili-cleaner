@@ -1,4 +1,3 @@
-/** 等待head出现 */
 export const waitForHead = () => {
     return new Promise<void>((resolve) => {
         if (document.head) {
@@ -15,7 +14,6 @@ export const waitForHead = () => {
     })
 }
 
-/** 等待body出现 */
 export const waitForBody = () => {
     return new Promise<void>((resolve) => {
         if (document.body) {

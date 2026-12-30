@@ -1,4 +1,3 @@
-// 优化 右栏底部吸附
 html[video-page-right-container-sticky-optimize] {
     .right-container {
         display: flex !important;
@@ -15,7 +14,6 @@ html[video-page-right-container-sticky-optimize] {
         }
     }
 
-    // 小窗播放器挡住下方视频 #87
     .right-container-inner {
         min-height: calc(100vh - 304px) !important;
         bottom: 240px !important;
@@ -26,14 +24,12 @@ html[video-page-right-container-sticky-optimize] {
     }
 }
 
-// 禁用 右栏底部吸附
 html[video-page-right-container-sticky-disable] {
     .right-container-inner {
         position: static !important;
     }
 }
 
-// 隐藏 广告
 html[video-page-hide-right-container-ad] {
     .right-container {
         #slide_ad,
@@ -49,21 +45,18 @@ html[video-page-hide-right-container-ad] {
     }
 }
 
-// 隐藏 特殊推荐
 html[video-page-hide-right-container-operator-card-small] {
     .right-container .video-page-operator-card-small {
         display: none !important;
     }
 }
 
-// 隐藏 游戏推荐
 html[video-page-hide-right-container-video-page-game-card-small] {
     .right-container .video-page-game-card-small {
         display: none !important;
     }
 }
 
-// 自动展开 弹幕列表
 html[video-page-unfold-right-container-danmaku] {
     #danmukuBox .bui-collapse-wrap:not(.bui-collapse-wrap-folded) {
         max-height: fit-content !important;
@@ -76,13 +69,11 @@ html[video-page-unfold-right-container-danmaku] {
         .bpx-player-dm-container,
         .bui-area,
         .bui-long-list-wrap {
-            // unavailable in firefox
             max-height: fit-content !important;
         }
     }
 }
 
-// 隐藏 弹幕列表
 html[video-page-hide-right-container-danmaku] {
     // 不可使用 display:none 否则播放器宽屏模式下danmukuBox的margin-top失效，导致视频覆盖右侧列表
     #danmukuBox {
@@ -92,7 +83,6 @@ html[video-page-hide-right-container-danmaku] {
     }
 }
 
-// 隐藏 自动连播按钮
 html[video-page-hide-right-container-reco-list-next-play-next-button] {
     .right-container .next-play {
         .next-button,
@@ -102,7 +92,6 @@ html[video-page-hide-right-container-reco-list-next-play-next-button] {
     }
 }
 
-// 隐藏 接下来播放
 html[video-page-hide-right-container-reco-list-next-play] {
     .right-container .next-play {
         display: none !important;
@@ -112,7 +101,6 @@ html[video-page-hide-right-container-reco-list-next-play] {
     }
 }
 
-// 恢复 分P视频 编号
 html[video-page-hide-right-container-multi-page-add-counter] {
     .video-pod__list {
         &.multip.list {
@@ -154,7 +142,6 @@ html[video-page-hide-right-container-multi-page-add-counter] {
     }
 }
 
-// 展开 视频合集 第二行标题
 html[video-page-right-container-section-unfold-title] {
     .video-pod.video-pod {
         .section,
@@ -174,7 +161,6 @@ html[video-page-right-container-section-unfold-title] {
     }
 }
 
-// 优化 视频合集 列表高度
 html[video-page-hide-right-container-section-height] {
     .video-sections-content-list,
     .video-pod__body {
@@ -183,7 +169,6 @@ html[video-page-hide-right-container-section-height] {
     }
 }
 
-// 隐藏 视频合集 播放量
 html[video-page-hide-right-container-section-play-num] {
     .base-video-sections-v1 .play-num {
         display: none !important;
@@ -196,7 +181,6 @@ html[video-page-hide-right-container-section-play-num] {
     }
 }
 
-// 隐藏 视频合集 简介
 html[video-page-hide-right-container-section-abstract] {
     .base-video-sections-v1 .abstract {
         display: none !important;
@@ -215,7 +199,6 @@ html[video-page-hide-right-container-section-abstract] {
     }
 }
 
-// 隐藏 视频合集 订阅合集
 html[video-page-hide-right-container-section-subscribe] {
     .base-video-sections-v1 .second-line_right {
         display: none !important;
@@ -228,7 +211,6 @@ html[video-page-hide-right-container-section-subscribe] {
     }
 }
 
-// 相关视频 视频信息置底
 html[video-page-right-container-set-info-bottom] {
     :is(.video-page-card-small, .video-page-operator-card-small, .recommend-list-container .video-card)
         .card-box
@@ -244,19 +226,16 @@ html[video-page-right-container-set-info-bottom] {
     }
 }
 
-// 隐藏 相关视频 视频时长
 html[video-page-hide-right-container-duration] {
     .right-container .card-box .duration {
         display: none !important;
     }
 
-    // 适配watchlater, favlist
     .recommend-list-container .duration {
         display: none !important;
     }
 }
 
-// 隐藏 相关视频 UP主
 html[video-page-hide-right-container-reco-list-rec-list-info-up] {
     .right-container .info {
         .upname {
@@ -268,7 +247,6 @@ html[video-page-hide-right-container-reco-list-rec-list-info-up] {
         justify-content: space-between;
     }
 
-    // 适配watchlater, favlist
     .recommend-list-container .info {
         .upname {
             display: none !important;
@@ -280,7 +258,6 @@ html[video-page-hide-right-container-reco-list-rec-list-info-up] {
     }
 }
 
-// 隐藏 相关视频 播放和弹幕
 html[video-page-hide-right-container-reco-list-rec-list-info-plays] {
     .right-container .info {
         .playinfo {
@@ -292,7 +269,6 @@ html[video-page-hide-right-container-reco-list-rec-list-info-plays] {
         justify-content: space-between;
     }
 
-    // 适配watchlater, favlist
     .recommend-list-container .info .playinfo {
         display: none !important;
     }
@@ -303,7 +279,6 @@ html[video-page-hide-right-container-reco-list-rec-list-info-plays] {
     }
 }
 
-// 隐藏 展开/收起 按钮
 html[video-page-hide-right-container-reco-list-rec-footer] {
     .right-container,
     .playlist-container--right {
@@ -313,7 +288,6 @@ html[video-page-hide-right-container-reco-list-rec-footer] {
     }
 }
 
-// 隐藏 全部相关视频
 html[video-page-hide-right-container-reco-list-rec-list] {
     .right-container {
         .rec-list,
@@ -322,38 +296,32 @@ html[video-page-hide-right-container-reco-list-rec-list] {
         }
     }
 
-    // 适配watchlater, favlist
     .playlist-container--right .recommend-list-container {
         display: none !important;
     }
 }
 
-// 隐藏 活动banner
 html[video-page-hide-right-container-right-bottom-banner] {
     #right-bottom-banner,
     .right-bottom-banner {
         display: none !important;
     }
 
-    // 小窗视频防挡 #87
     body:has(.mini-player-window:not(.on)) .right-container-inner {
         padding-bottom: 10px !important;
     }
 }
 
-// 隐藏 直播间推荐
 html[video-page-hide-right-container-live] {
     .right-container .pop-live-small-mode {
         display: none !important;
     }
 
-    // 小窗视频防挡 #87
     body:has(.mini-player-window:not(.on)) .right-container-inner {
         padding-bottom: 10px !important;
     }
 }
 
-// 隐藏 右栏 (宽屏模式不适用)
 html[video-page-hide-right-container] {
     &:not([player-is-wide]) .right-container {
         display: none !important;

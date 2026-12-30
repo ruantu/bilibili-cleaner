@@ -20,23 +20,23 @@ export const uidFromSpaceUrl = (url: string | null | undefined): string | undefi
     return normalizeUid(match?.[1])
 }
 
-// 已损坏的记录不能经过 join() 变成“合法”的 UID。仍匹配可验证的条目，但禁止覆盖原值。
-export const readUidList = (key: string): { values: string[]; valid: boolean; unavailable?: boolean } => {
-    const values = new Set<string>()
+export const uidListKey = 'global-uid-filter-value'
+
+type UidList = { values: string[]; valid: boolean; unavailable?: boolean }
+
+export const readUidList = (): UidList => {
     try {
-        const data = GM_getValue<unknown>(key, [])
-        if (Array.isArray(data)) {
-            let valid = true
-            for (const entry of data) {
-                const uid = normalizeUid(entry)
-                if (uid) values.add(uid)
-                else valid = false
-            }
-            return { values: [...values], valid }
+        const list = GM_getValue<unknown>(uidListKey, [])
+        if (!Array.isArray(list)) return { values: [], valid: false }
+        const values = new Set<string>()
+        let valid = true
+        for (const entry of list) {
+            const uid = normalizeUid(entry)
+            if (uid) values.add(uid)
+            else valid = false
         }
+        return { values: [...values], valid }
     } catch {
-        // 存储暂时不可用与确实读到空名单不同。保留上一次成功载入的过滤结果。
         return { values: [], valid: false, unavailable: true }
     }
-    return { values: [], valid: false }
 }

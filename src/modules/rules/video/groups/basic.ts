@@ -41,7 +41,6 @@ export const videoBasicItems: Item[] = [
                     if (url.includes('bilibili.com/video/BV')) {
                         const bvid = matchBvid(url)
                         if (bvid) {
-                            // 保留query string中分P参数, anchor中reply定位
                             const urlObj = new URL(url)
                             const params = new URLSearchParams(urlObj.search)
                             let partNum = ''
@@ -70,15 +69,12 @@ export const videoBasicItems: Item[] = [
         name: '净化分享功能',
         description: ['点击分享按钮时，复制纯净链接'],
         noStyle: true,
-        // 净化分享按钮写入剪贴板内容
         enableFn: async () => {
-            // 监听shareBtn出现
             let counter = 0
             const id = setInterval(() => {
                 counter++
                 const shareBtn = document.getElementById('share-btn-outer')
                 if (shareBtn) {
-                    // 新增click事件
                     // 若replace element, 会在切换视频后无法更新视频分享数量, 故直接新增click事件覆盖剪贴板
                     shareBtn.addEventListener('click', () => {
                         let title = document.querySelector(
@@ -91,7 +87,6 @@ export const videoBasicItems: Item[] = [
                         if (title && !title.match(/^[（【［《「＜｛〔〖〈『].*|.*[）】］》」＞｝〕〗〉』]$/)) {
                             title = `【${title}】`
                         }
-                        // 匹配av号, BV号, 分P号
                         const avbv = matchAvidBvid(location.href)
                         let domain = GM_getValue('video-page-simple-share-domain')
                         if (!domain || domain === 'disable') {

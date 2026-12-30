@@ -45,7 +45,6 @@ import spaceStyle from './space/index.scss?style'
 import videoStyle from './video/index.scss?style'
 import watchlaterStyle from './watchlater/index.scss?style'
 
-/** 全部规则 */
 export const rules: Rule[] = [
     {
         name: 'homepage',
@@ -146,8 +145,7 @@ export const loadRuleStyle = () => {
     for (const rule of rules) {
         if (rule.checkFn() && rule.style) {
             try {
-                // style HMR in prod/dev mode
-                rule.style.classList.add('bili-cleaner-css', rule.name)
+                rule.style.classList.add('bili-uid-cleaner-css', rule.name)
                 document.documentElement?.appendChild(rule.style)
             } catch (err) {
                 logger.error(`loadRuleStyle error, name=${rule.name}`, err)

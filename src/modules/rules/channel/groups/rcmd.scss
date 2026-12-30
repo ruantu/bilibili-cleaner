@@ -1,11 +1,9 @@
-// 隐藏 弹幕数
 html[channel-hide-danmaku-count] {
     .bili-cover-card__stat:nth-child(2) {
         display: none !important;
     }
 }
 
-// 增大 视频信息字号
 html[channel-increase-rcmd-list-font-size] {
     .bili-video-card {
         --bili-video-card-title-font-size: 16px !important;

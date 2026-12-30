@@ -26,7 +26,7 @@ export const videoMiniPlayerItems: Item[] = [
         name: '滚轮调节大小',
         enableFn: async () => {
             try {
-                const zoom = useStorage('bili-cleaner-mini-player-zoom', 1, localStorage)
+                const zoom = useStorage('bili-uid-cleaner-mini-player-zoom', 1, localStorage)
                 document.documentElement.style.setProperty('--mini-player-zoom', zoom.value + '')
                 waitForEle(document, '#bilibili-player .bpx-player-container', (node: HTMLElement) => {
                     return node.className.startsWith('bpx-player-container')
@@ -45,7 +45,6 @@ export const videoMiniPlayerItems: Item[] = [
                     player.addEventListener('mouseleave', () => {
                         flag = false
                     })
-                    // 监听滚轮
                     player.addEventListener('wheel', (e) => {
                         if (flag) {
                             e.stopPropagation()
@@ -72,7 +71,7 @@ export const videoMiniPlayerItems: Item[] = [
         id: 'video-page-bpx-player-mini-mode-position-record',
         name: '记录小窗位置',
         enableFn: async () => {
-            const pos = useStorage('bili-cleaner-mini-player-pos', { tx: 0, ty: 0 }, localStorage)
+            const pos = useStorage('bili-uid-cleaner-mini-player-pos', { tx: 0, ty: 0 }, localStorage)
             document.documentElement.style.setProperty('--mini-player-translate-x', pos.value.tx + 'px')
             document.documentElement.style.setProperty('--mini-player-translate-y', pos.value.ty + 'px')
 
@@ -80,7 +79,6 @@ export const videoMiniPlayerItems: Item[] = [
                 return node.className.startsWith('bpx-player-container')
             }).then((player) => {
                 if (player) {
-                    // 监听mini播放器移动
                     player.addEventListener('mouseup', () => {
                         if (player.getAttribute('data-screen') === 'mini') {
                             const rect = player.getBoundingClientRect()

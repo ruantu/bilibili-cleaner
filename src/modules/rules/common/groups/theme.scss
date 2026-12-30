@@ -1,4 +1,3 @@
-// 配色方案
 :root[common-theme-dark-page='common'],
 :root[common-theme-dark-page='live'] {
     --Ga0: #101011;
@@ -456,30 +455,24 @@
     }
 }
 
-// 通用
 html[common-theme-dark-page='common'] {
     @include base;
 
-    // banner亮度
     .bili-header__banner {
         filter: brightness(90%);
     }
 
-    // issue #299
     #bilibili-player .bpx-player-sending-area::before {
         background-color: #17181a !important;
     }
 }
 
-// 动态页
 html[common-theme-dark-page='dynamic'] {
-    // 改色
     --bg1: var(--Ga12) !important;
     --bg2: var(--Ga12) !important;
 
     @include base;
 
-    // 壁纸
     #app {
         > .bg,
         > .bgc {
@@ -488,7 +481,6 @@ html[common-theme-dark-page='dynamic'] {
         }
     }
 
-    // 中栏UP列表文字颜色
     .bili-dyn-up-list__item {
         .bili-dyn-up-list__item__name {
             color: var(--text1, var(--Ga10)) !important;
@@ -502,11 +494,9 @@ html[common-theme-dark-page='dynamic'] {
     }
 }
 
-// 直播页
 html[common-theme-dark-page='live'] {
     @include base;
 
-    // 顶栏
     .link-navbar-ctnr,
     .link-navbar-wrap {
         background-color: var(--Ga0, #101011) !important;
@@ -522,13 +512,11 @@ html[common-theme-dark-page='live'] {
         }
     }
 
-    // 左侧按钮
     #observerTarget .switch-btn img {
         filter: invert(1);
     }
 }
 
-// 消息页
 html[common-theme-dark-page='message'] {
     color-scheme: dark;
     ::selection {
@@ -540,14 +528,12 @@ html[common-theme-dark-page='message'] {
         background-image: url('https://s1.hdslb.com/bfs/seed/jinkela/short/message/img/dark_bg.png@1c.webp') !important;
     }
 
-    // 去除阴影
     .message-box-shadow,
     .im-box-shadow {
         box-shadow: unset !important;
     }
 }
 
-// 空间页
 html[common-theme-dark-page='space'] {
     @include base;
     .header {

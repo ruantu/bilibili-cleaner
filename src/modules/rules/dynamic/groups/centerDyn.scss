@@ -1,4 +1,3 @@
-// 隐藏 头像框
 html[hide-dynamic-page-bili-dyn-avatar-pendent] {
     .bili-dyn-list .b-avatar__layers {
         .b-avatar__layer.center {
@@ -16,14 +15,12 @@ html[hide-dynamic-page-bili-dyn-avatar-pendent] {
     }
 }
 
-// 隐藏 头像徽章
 html[hide-dynamic-page-bili-dyn-avatar-icon] {
     .bili-dyn-list .b-avatar__layer:not(.center) {
         display: none !important;
     }
 }
 
-// 隐藏 动态右侧饰品
 html[hide-dynamic-page-bili-dyn-ornament] {
     .bili-dyn-ornament,
     .bili-dyn-item__ornament {
@@ -31,14 +28,12 @@ html[hide-dynamic-page-bili-dyn-ornament] {
     }
 }
 
-// 隐藏 警告notice
 html[hide-dynamic-page-bili-dyn-dispute] {
     .bili-dyn-content__dispute {
         display: none !important;
     }
 }
 
-// 隐藏 官方话题Tag
 html[hide-dynamic-page-bili-dyn-official-topic] {
     .bili-dyn-content__orig__topic,
     .bili-dyn-content__forw__topic {
@@ -46,7 +41,6 @@ html[hide-dynamic-page-bili-dyn-official-topic] {
     }
 }
 
-// 禁用 普通话题#Tag#高亮
 html[hide-dynamic-page-bili-dyn-text-topic] {
     .bili-rich-text-topic {
         color: inherit !important;
@@ -56,21 +50,18 @@ html[hide-dynamic-page-bili-dyn-text-topic] {
     }
 }
 
-// 隐藏 动态精选互动 XXX赞了/XXX回复
 html[hide-dynamic-page-bili-dyn-item-interaction] {
     .bili-dyn-item__interaction {
         display: none !important;
     }
 }
 
-// 隐藏 视频预约/直播预约动态
 html[hide-dynamic-page-bili-dyn-card-reserve] {
     .bili-dyn-list__item:has(.bili-dyn-card-reserve) {
         display: none !important;
     }
 }
 
-// 隐藏 带货动态
 html[hide-dynamic-page-bili-dyn-card-goods] {
     .bili-dyn-list__item:has(.bili-dyn-card-goods),
     .bili-dyn-list__item:has(.bili-rich-text-module.goods),
@@ -79,49 +70,42 @@ html[hide-dynamic-page-bili-dyn-card-goods] {
     }
 }
 
-// 隐藏 抽奖动态(含转发)
 html[hide-dynamic-page-bili-dyn-lottery] {
     .bili-dyn-list__item:has([data-type='lottery']) {
         display: none !important;
     }
 }
 
-// 隐藏 转发的动态
 html[hide-dynamic-page-bili-dyn-forward] {
     .bili-dyn-list__item:has(.bili-dyn-content__orig.reference) {
         display: none !important;
     }
 }
 
-// 隐藏 投票动态
 html[hide-dynamic-page-bili-dyn-vote] {
     .bili-dyn-list__item:has(.bili-dyn-card-vote) {
         display: none !important;
     }
 }
 
-// 隐藏 直播通知动态
 html[hide-dynamic-page-bili-dyn-live] {
     .bili-dyn-list__item:has(.bili-dyn-card-live) {
         display: none !important;
     }
 }
 
-// 隐藏 充电动态/问答动态
 html[hide-dynamic-page-bili-dyn-blocked] {
     .bili-dyn-list__item:has(.dyn-blocked-mask, .bili-dyn-upower-common) {
         display: none !important;
     }
 }
 
-// 隐藏 全部充电视频(含已充电)
 html[hide-dynamic-page-bili-dyn-charge-video] {
     .bili-dyn-list__item:has(.bili-dyn-card-video__badge [src*='qcRJ6sJU91']) {
         display: none !important;
     }
 }
 
-// 自动展开 动态文字内容
 html[dynamic-page-unfold-dynamic-content] {
     .bili-dyn-list__item:not(:has(.dyn-card-opus__title)) .bili-rich-text {
         .bili-rich-text__content {

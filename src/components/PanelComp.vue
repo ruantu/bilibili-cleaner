@@ -36,17 +36,17 @@ const emit = defineEmits(['close'])
 
 const props = defineProps<{
     title: string
-    widthPercent: number // 单位vw
-    heightPercent: number // 单位vh
-    minWidth: number // 单位px
-    minHeight: number // 单位px
+    widthPercent: number
+    heightPercent: number
+    minWidth: number
+    minHeight: number
 }>()
 
 const panel = ref<HTMLElement | null>(null)
 const bar = ref<HTMLElement | null>(null)
 
 const windowSize = useWindowSize({ includeScrollbar: false })
-const { width, height } = useElementBounding(bar, { windowScroll: false }) // bar元素长宽
+const { width, height } = useElementBounding(bar, { windowScroll: false })
 
 const maxPos = computed(() => {
     return {
@@ -56,7 +56,6 @@ const maxPos = computed(() => {
 })
 let rAF = 0
 const { style } = useDraggable(panel, {
-    // 在bewly首页iframe内位置异常，强制在左上角显示
     initialValue: {
         x: Math.max(
             windowSize.width.value / 2 -
@@ -71,7 +70,6 @@ const { style } = useDraggable(panel, {
     },
     handle: computed(() => bar.value),
     preventDefault: true,
-    // 限制拖拽范围
     onMove: (pos: Position) => {
         cancelAnimationFrame(rAF)
         rAF = requestAnimationFrame(() => {

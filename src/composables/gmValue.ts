@@ -8,16 +8,6 @@ import {
     type GmValueListenerId,
 } from 'vite-plugin-monkey/dist/client'
 
-/**
- * 一个 GM Value 的响应式状态，支持双向同步和防抖写入
- * @param key 存储键
- * @param initialValue 初始值
- * @param options 配置项
- * - deep: 是否深度监听对象/数组变化（默认为 true）
- * - syncFromStorage: 是否监听 GM value change 事件以同步外部修改（默认为 true）
- * - debounce: 写入 GM_setValue 的防抖时间，单位毫秒（默认 1000，最小 200）
- * @returns 响应式状态
- */
 export const useGMValue = <T>(
     key: string,
     initialValue: T,

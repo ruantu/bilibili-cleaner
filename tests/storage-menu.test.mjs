@@ -3,20 +3,17 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { beforeEach, test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { GM_getValue, GM_setValue, listeners, reads, storage } from './mock-page.mjs'
+import { GM_getValue, GM_setValue, reads, storage } from './mock-page.mjs'
 
-const { UidFilter } = await import('@/modules/filters/core/uid')
+const { UidFilter, uidEditor } = await import('@/modules/filters/core/uid')
 const { readUidList } = await import('@/utils/uid')
-const { migrate } = await import('@/utils/storage')
 const noop = () => {}
 
 beforeEach(() => {
     storage.clear()
-    listeners.clear()
     reads.length = 0
 })
 
-// 仅运行组件的脚本逻辑，替换 Vue 响应式和事件注册，不解析模板，也不访问浏览器。
 function setup(path, bindings, expose) {
     const text = readFileSync(new URL('../src/' + path + '.vue', import.meta.url), 'utf8')
     const script = text.split('<script setup lang="ts">')[1].split('</script>')[0].replace(/^import .*$/gm, '')
@@ -33,78 +30,73 @@ function dialog() {
         GM_getValue, GM_setValue, readUidList, onUnmounted: noop, defineExpose: noop,
         watchDebounced: (_ref, fn) => { pending.push(fn); return noop },
         uniq: (values) => [...new Set(values)],
-    }, 'toggleLegacy, openEditor, closeEditor, legacyNames, legacyWarning, isEditorShow, editorData, dismiss, errorMessage, readOnly')
+    }, 'openEditor, closeEditor, isEditorShow, editorData, dismiss, errorMessage, readOnly')
     return { ...api, pending }
 }
 
-for (const scope of ['video', 'article', 'comment', 'dynamic']) {
-    test(scope + ' 混合备份不覆盖，旧昵称仅主动展开，手动迁移整批校验和持久化', async () => {
-        const item = new UidFilter(scope).editor(noop)
-        const legacy = item.legacyNameKey
-        const old = 'BILICLEANER_' + legacy
-        storage.set(old, ['甲', '123'])
-        storage.set(legacy, ['乙', '甲'])
-        storage.set('BILICLEANER_ordinary', ['其他'])
-        storage.set(item.id, ['999'])
-        await migrate()
-        await migrate()
-        assert.deepEqual(storage.get('ordinary'), ['其他'])
-        assert.equal(storage.has('BILICLEANER_ordinary'), false)
-        reads.length = 0
-        const view = dialog()
-        view.openEditor(item)
-        assert.equal(view.editorData.value, '999\n')
-        assert.equal(view.legacyNames.value, null)
-        assert.ok(!reads.includes(legacy) && !reads.includes(old))
-        view.toggleLegacy()
-        assert.equal(view.legacyNames.value, '乙\n甲\n123')
-        assert.equal(view.pending.length, 0)
-        view.editorData.value = '17\n0055\n0\n'
-        view.closeEditor()
-        assert.equal(view.isEditorShow.value, true)
-        assert.match(view.errorMessage.value, /第 3 行/)
-        assert.deepEqual(storage.get(item.id), ['999'])
-        view.editorData.value = '17\n0055\n55\n\n 90071992547409931 '
-        view.closeEditor()
-        assert.equal(view.legacyNames.value, null)
-        assert.deepEqual(storage.get(item.id), ['17', '55', '90071992547409931'])
-        view.openEditor(item)
-        assert.equal(view.editorData.value, '17\n55\n90071992547409931\n')
-        view.editorData.value = ''
-        view.dismiss()
-        assert.equal(storage.get(item.id).length, 3)
-        view.openEditor(item)
-        view.editorData.value = ''
-        view.closeEditor()
-        assert.deepEqual(storage.get(item.id), [])
-        assert.deepEqual(storage.get(old), ['甲', '123'])
-        assert.deepEqual(storage.get(legacy), ['乙', '甲'])
-    })
-}
+test('新脚本编辑器从空名单开始，未编辑时不创建存储记录', () => {
+    const view = dialog()
+    view.openEditor(uidEditor)
+    assert.deepEqual(reads, [uidEditor.id])
+    assert.equal(view.editorData.value, '')
+    assert.equal(view.readOnly.value, false)
+    assert.equal(view.pending.length, 0)
+    view.closeEditor()
+    assert.equal(storage.size, 0)
+})
+
+test('UID 编辑器整批校验，去重且保留长 UID', () => {
+    const item = uidEditor
+    storage.set(item.id, ['999'])
+    const view = dialog()
+    view.openEditor(item)
+    assert.equal(view.editorData.value, '999\n')
+    assert.equal(view.pending.length, 0)
+    view.editorData.value = '17\n0055\n0\n'
+    view.closeEditor()
+    assert.equal(view.isEditorShow.value, true)
+    assert.match(view.errorMessage.value, /第 3 行/)
+    assert.deepEqual(storage.get(item.id), ['999'])
+    view.editorData.value = '17\n0055\n55\n\n 90071992547409931 '
+    view.closeEditor()
+    assert.deepEqual(storage.get(item.id), ['17', '55', '90071992547409931'])
+    view.openEditor(item)
+    assert.equal(view.editorData.value, '17\n55\n90071992547409931\n')
+})
+
+test('编辑器放弃修改保留原值，清空保存后重开仍为空', () => {
+    const view = dialog()
+    storage.set(uidEditor.id, ['17'])
+    view.openEditor(uidEditor)
+    view.editorData.value = ''
+    view.dismiss()
+    assert.deepEqual(storage.get(uidEditor.id), ['17'])
+    view.openEditor(uidEditor)
+    view.editorData.value = ''
+    view.closeEditor()
+    assert.deepEqual(storage.get(uidEditor.id), [])
+    view.openEditor(uidEditor)
+    assert.equal(view.editorData.value, '')
+})
 
 test('异常存储只读，既不覆盖源数据也不将已舍入的数字转为 UID', async () => {
     const filter = new UidFilter('video')
-    const item = filter.editor(noop)
+    const item = uidEditor
     const view = dialog()
     const large = Number('90071992547409931')
-    storage.set(item.legacyNameKey, '原始旧文本')
-    storage.set('BILICLEANER_' + item.legacyNameKey, [null, '可读昵称'])
     for (const bad of ['17', null, { ids: ['17'] }, [large, '55', {}, '17\n18', false]]) {
         storage.set(item.id, bad)
         filter.enable()
-        await filter.check({}, () => String(large))
-        if (Array.isArray(bad)) await assert.rejects(filter.check({}, () => '55'))
+        assert.equal(filter.matches(String(large)), false)
+        if (Array.isArray(bad)) assert.equal(filter.matches('55'), true)
         const menus = []
-        filter.addMenu(menus, '17', undefined, noop)
-        filter.addGroupMenu(menus, ['17', '55'], noop)
+        filter.addMenu(menus, '17', undefined)
+        filter.addGroupMenu(menus, ['17', '55'])
         assert.deepEqual(menus, [])
         view.openEditor(item)
         assert.equal(view.readOnly.value, true)
         assert.match(view.errorMessage.value, /暂停写入/)
         assert.equal(view.editorData.value, Array.isArray(bad) ? '55\n' : '')
-        view.toggleLegacy()
-        assert.match(view.legacyWarning.value, /异常/)
-        assert.equal(view.legacyNames.value, '原始旧文本\n可读昵称')
         view.editorData.value = '123'
         view.closeEditor()
         assert.deepEqual(storage.get(item.id), bad)
@@ -113,16 +105,16 @@ test('异常存储只读，既不覆盖源数据也不将已舍入的数字转�
 
 test('存储暂时不可读时保留已加载的 UID，停写且可在读回后恢复操作', async (t) => {
     const filter = new UidFilter('video')
-    const item = filter.editor(noop)
+    const item = uidEditor
     storage.set(item.id, ['17'])
     filter.enable()
     const menus = []
-    filter.addMenu(menus, 55, '模拟昵称', noop)
+    filter.addMenu(menus, 55, '模拟昵称')
     const getter = t.mock.method(storage, 'get', () => { throw new Error('模拟读取失败') })
     menus[0].fn()
     filter.disable()
     filter.enable()
-    await assert.rejects(filter.check({}, () => '17'))
+    assert.equal(filter.matches('17'), true)
     const view = dialog()
     view.openEditor(item)
     assert.equal(view.readOnly.value, true)
@@ -130,21 +122,21 @@ test('存储暂时不可读时保留已加载的 UID，停写且可在读回后�
     getter.mock.restore()
     assert.deepEqual(storage.get(item.id), ['17'])
     const restored = []
-    filter.addMenu(restored, 55, '模拟昵称', noop)
+    filter.addMenu(restored, 55, '模拟昵称')
     restored[0].fn()
     assert.deepEqual(storage.get(item.id), ['55', '17'])
 })
 
 test('菜单和编辑器保存前复核，不能覆盖外部改动或损坏的记录', () => {
     const filter = new UidFilter('comment')
-    const item = filter.editor(noop)
+    const item = uidEditor
     const view = dialog()
     filter.enable()
     for (const other of [['99'], 'broken', [17, null]]) {
         storage.set(item.id, ['17'])
         view.openEditor(item)
         const menus = []
-        filter.addMenu(menus, '55', undefined, noop)
+        filter.addMenu(menus, '55', undefined)
         GM_setValue(item.id, other, true)
         view.editorData.value = '33'
         view.closeEditor()
@@ -157,7 +149,7 @@ test('菜单和编辑器保存前复核，不能覆盖外部改动或损坏的�
     }
 })
 
-test('普通关键词自动保存、保留空格，旧防抖回调不能写到 UID 编辑器', () => {
+test('页面净化编辑器自动保存、保留空格，旧防抖回调不能写到 UID 编辑器', () => {
     const view = dialog()
     view.openEditor({ id: 'words', saveFn: noop })
     const [delayed] = view.pending
@@ -165,7 +157,7 @@ test('普通关键词自动保存、保留空格，旧防抖回调不能写到 U
     assert.deepEqual(storage.get('words'), ['甲'])
     view.editorData.value = ' 关键词\n\n /a.*/ '
     view.closeEditor()
-    const item = new UidFilter('dynamic').editor(noop)
+    const item = uidEditor
     view.openEditor(item)
     delayed('乙')
     assert.deepEqual(storage.get('words'), [' 关键词', ' /a.*/ '])
@@ -174,22 +166,22 @@ test('普通关键词自动保存、保留空格，旧防抖回调不能写到 U
 
 test('存储写入失败时编辑内容可重试，菜单不提前改变内存名单', async (t) => {
     const filter = new UidFilter('comment')
-    const item = filter.editor(noop)
+    const item = uidEditor
     storage.set(item.id, ['17'])
     filter.enable()
     const view = dialog()
     view.openEditor(item)
     view.editorData.value = '33'
     const menus = []
-    filter.addMenu(menus, '55', undefined, noop)
+    filter.addMenu(menus, '55', undefined)
     const setter = t.mock.method(storage, 'set', () => { throw new Error('模拟写入失败') })
     view.closeEditor()
     assert.equal(view.isEditorShow.value, true)
     assert.match(view.errorMessage.value, /保存失败/)
     assert.throws(menus[0].fn, /模拟写入失败/)
     assert.deepEqual(storage.get(item.id), ['17'])
-    await filter.check({}, () => '55')
-    await assert.rejects(filter.check({}, () => '17'))
+    assert.equal(filter.matches('55'), false)
+    assert.equal(filter.matches('17'), true)
     setter.mock.restore()
     view.closeEditor()
     assert.deepEqual(storage.get(item.id), ['33'])
@@ -197,7 +189,7 @@ test('存储写入失败时编辑内容可重试，菜单不提前改变内存�
 
 test('每次右键清空旧菜单，排除区、非 HTML 目标、空路径和迟到点击均不会写旧 UID', async () => {
     const filter = new UidFilter('article')
-    const item = filter.editor(noop)
+    const item = uidEditor
     filter.enable()
     class Target {
         constructor(uid, skip = false) {
@@ -217,7 +209,7 @@ test('每次右键清空旧菜单，排除区、非 HTML 目标、空路径和�
         },
         filterContextMenuHandlers: [(target) => {
             const menus = []
-            filter.addMenu(menus, target.uid, '模拟作者', noop)
+            filter.addMenu(menus, target.uid, '模拟作者')
             return menus
         }],
     }, 'menuList, show, runMenu')

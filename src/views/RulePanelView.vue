@@ -1,6 +1,6 @@
 <template>
     <PanelComp
-        v-bind="{ title: 'bilibili 页面净化大师', widthPercent: 28, heightPercent: 85, minWidth: 360, minHeight: 600 }"
+        v-bind="{ title: '页面净化', widthPercent: 28, heightPercent: 85, minWidth: 360, minHeight: 600 }"
         v-show="store.isShow"
         @close="store.hide"
     >

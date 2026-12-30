@@ -9,14 +9,12 @@ export const bangumiBasicItems: Item[] = [
         description: ['点击分享按钮时，复制纯净链接'],
         noStyle: true,
         enableFn: async () => {
-            // 监听shareBtn出现
             let counter = 0
             const id = setInterval(() => {
                 counter++
                 const shareBtn = document.getElementById('share-container-id')
                 if (shareBtn) {
                     clearInterval(id)
-                    // 新增click事件覆盖剪贴板
                     shareBtn.addEventListener('click', () => {
                         const mainTitle = document.querySelector("[class^='mediainfo_mediaTitle']")?.textContent
                         const subTitle = document.getElementById('player-title')?.textContent

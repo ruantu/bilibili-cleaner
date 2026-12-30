@@ -1,18 +1,15 @@
-// 隐藏 页面右侧按钮 实验室/关注
 html[live-page-sidebar-vm] {
     #sidebar-vm {
         display: none !important;
     }
 }
 
-// 隐藏 直播首页横幅
 html[live-page-hide-swiper] {
     main > .yl-skeleton {
         display: none !important;
     }
 }
 
-// 禁用 播放器皮肤
 html[live-page-default-skin] {
     #control-panel-ctnr-box .icon-left-part svg {
         &:hover path {
@@ -32,7 +29,6 @@ html[live-page-default-skin] {
     }
 }
 
-// 禁用 直播背景
 html[live-page-remove-wallpaper] {
     .room-bg {
         background-image: unset !important;
@@ -46,7 +42,6 @@ html[live-page-remove-wallpaper] {
     }
 }
 
-// 修改 页面宽度
 html[live-page-width] {
     body:not(.pure_room_root, .player-full-win) .live-room-app .app-content .app-body {
         width: var(

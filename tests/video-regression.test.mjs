@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach } from 'node:test'
-import { element, GM_setValue, hidden, observers, page, storage, tick } from './mock-page.mjs'
+import { element, GM_setValue, hidden, observers, page, reads, storage, tick, unsafeWindow } from './mock-page.mjs'
 
-const key = 'global-uploader-uid-filter-value'
+const { uidListKey: key } = await import('@/utils/uid')
 const owner = '.bili-video-card__info--owner'
 const homeWork = '.bili-video-card, .feed-card, .bili-feed-card'
 const homeCards = ':is(.feed-card, .bili-video-card.is-rcmd, .bili-feed-card)'
@@ -12,6 +12,7 @@ const view = (name, root) => page('video/pages/' + name.toLowerCase(), 'videoFil
 beforeEach(() => {
     storage.clear()
     observers.clear()
+    reads.length = 0
     document.querySelectorAll = () => []
 })
 
@@ -53,10 +54,13 @@ for (const [route, work, selector] of [
         const another = cardWithAuthors(work, selector, [foreign])
         card.__vue__ = { videoData: { owner: { mid: 111 } } }
         const root = { querySelectorAll: (s) => s === '.user-list' ? [] : [card, another] }
-        const { handler } = await view(route, root)
+        const { handler, editor, toggle } = await view(route, root)
+        assert.equal(editor.id, key)
         assert.deepEqual(handler(unknown), [])
-        const single = handler(b)[0]
+        const [single, group, copy] = handler(b)
         assert.match(single.name, /作者乙.*UID 222\)/)
+        assert.match(group.name, /111、222/)
+        assert.equal(copy.name, '复制主页链接')
         single.fn()
         await tick()
         assert.deepEqual(storage.get(key), ['222'])
@@ -74,11 +78,79 @@ for (const [route, work, selector] of [
         await tick()
         assert.deepEqual(storage.get(key).sort(), ['111', '444'])
         assert.equal(hidden(card), true)
+        toggle.setEnabled(false)
+        await tick()
+        assert.equal(hidden(card), false)
+        assert.deepEqual(handler(a), [])
+        toggle.setEnabled(true)
+        await tick()
+        assert.equal(hidden(card), true)
         GM_setValue(key, [], true)
         await tick()
         assert.equal(hidden(card), false)
     })
 }
+
+test('复制主页链接只使用当前点击的作者 UID', async () => {
+    const a = author('111', '同名')
+    const b = author('222', '同名')
+    const card = cardWithAuthors(homeWork, owner, [a, b])
+    const { handler } = await view('Homepage', { querySelectorAll: () => [card] })
+    const copied = []
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { clipboard: { writeText: async (url) => copied.push(url) } },
+    })
+    try {
+        await handler(b).find((item) => item.name === '复制主页链接').fn()
+        assert.deepEqual(copied, ['https://space.bilibili.com/222'])
+        assert.equal(storage.has(key), false)
+    } finally {
+        if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor)
+        else delete globalThis.navigator
+    }
+})
+
+test('播放页只按 UID 隐藏推荐，不触碰接下来播放缓存或读取旧规则', async () => {
+    const a = author('111', '甲')
+    const b = author('222', '乙')
+    const cards = [a, b].map((link) => cardWithAuthors(recommendations, '.info > .upname', [link]))
+    const related = [{ bvid: 'BV1ABC' }, { bvid: 'BV2ABC' }]
+    const expected = structuredClone(related)
+    const root = element()
+    root.querySelectorAll = () => cards
+    root.__vue__ = { $store: { state: { related } } }
+    for (let i = 0; i < cards.length; i++) {
+        cards[i].nodes['.info > a'] = element({ href: '/video/' + related[i].bvid })
+        cards[i].nodes['.pic-box span.duration'] = element({}, '00:10')
+        cards[i].nodes['.info > a p'] = element({}, '短视频')
+    }
+    storage.set(key, ['111'])
+    const oldRules = {
+        'video-related-filter-status': true,
+        'video-duration-filter-status': true,
+        'global-duration-filter-value': 60,
+        'video-title-keyword-filter-status': true,
+        'global-title-keyword-filter-value': ['短视频'],
+        'video-bvid-filter-status': true,
+        'global-bvid-filter-value': ['BV2ABC'],
+    }
+    for (const [name, value] of Object.entries(oldRules)) storage.set(name, value)
+    unsafeWindow.document = { querySelector: () => root }
+    try {
+        const { handler } = await view('Video', root)
+        assert.deepEqual(cards.map(hidden), [true, false])
+        assert.ok(Object.keys(oldRules).every((name) => !reads.includes(name)))
+        assert.deepEqual(related, expected)
+        const title = element({ class: 'title' })
+        title.parents['.right-container, .recommend-list-container'] = root
+        title.parentElement = cards[1].nodes['.info > a']
+        assert.deepEqual(handler(title), [])
+    } finally {
+        delete unsafeWindow.document
+    }
+})
 
 test('播放页同一作者栏含多个链接时按点击的链接取 UID，空白处不推测身份', async () => {
     const a = author('111', '甲')

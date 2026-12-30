@@ -14,7 +14,6 @@ export const commonHeaderCenterItems: Item[] = [
         id: 'common-hide-nav-search-rcmd',
         name: '隐藏 推荐搜索',
         description: ['禁用后需刷新页面'],
-        // https://greasyfork.org/zh-CN/scripts/479861/discussions/285183
         enableFn: async () => {
             if (isPageLive()) {
                 return
@@ -29,10 +28,8 @@ export const commonHeaderCenterItems: Item[] = [
                 const btnEl = document.querySelector('.nav-search-btn') as HTMLDivElement
                 if (inputEl && btnEl) {
                     clearInterval(id)
-                    // 清空数据
                     inputEl.placeholder = ''
                     inputEl.title = ''
-                    // 回车事件
                     inputEl.addEventListener(
                         'keydown',
                         (e) => {
@@ -44,7 +41,6 @@ export const commonHeaderCenterItems: Item[] = [
                         },
                         true,
                     )
-                    // 无输入时单击搜索跳转纯净搜索页
                     btnEl.addEventListener(
                         'click',
                         (e) => {
@@ -57,8 +53,6 @@ export const commonHeaderCenterItems: Item[] = [
                         },
                         true,
                     )
-                    // monkey patch title
-                    // placeholder 用纯 CSS 隐藏，B 站不使用 setAttribute 修改 title
                     const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'title')
                     if (!desc?.get || !desc?.set) {
                         return

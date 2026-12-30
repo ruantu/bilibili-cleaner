@@ -4,21 +4,10 @@ import { isPageBangumi, isPageDynamic, isPageFestival, isPagePlaylist, isPageSpa
 type TagName = string
 
 export class Shadow {
-    /**
-     * 单例
-     */
     private static instance: Shadow
 
-    /**
-     * 记录全部shadowRoot节点
-     * key: tagName, value: ShadowRoot Set
-     */
     shadowStore = new Map<TagName, Set<ShadowRoot>>()
 
-    /**
-     * 记录需注入的样式
-     * key: tagName, value: css+className set
-     */
     cssStore = new Map<
         TagName,
         Set<{
@@ -27,15 +16,10 @@ export class Shadow {
         }>
     >()
 
-    /**
-     * ShadowRoot内的MutationObserver
-     * key: tagName, value: MutationObserver set
-     */
     observerStore = new Map<TagName, Set<[MutationObserver, MutationObserverInit]>>()
 
     private constructor() {
         try {
-            // 特定页面运行
             if (
                 isPageVideo() ||
                 isPageBangumi() ||
@@ -58,10 +42,6 @@ export class Shadow {
         return Shadow.instance
     }
 
-    /**
-     * hook attachShadow，创建shadowRoot时注入自定义样式，启用自定义监听
-     * 重载ShadowRoot.innerHTML，被调用时注入自定义样式
-     */
     private hook() {
         // eslint-disable-next-line @typescript-eslint/no-this-alias
         const self = this
@@ -71,23 +51,20 @@ export class Shadow {
             const shadowRoot = origAttachShadow.call(this, init)
             const tag = this.tagName
 
-            // 注入样式
             const styles = self.cssStore.get(tag)
             styles?.forEach((v) => {
                 const style = document.createElement('style')
                 style.textContent = v.css
-                style.setAttribute('bili-cleaner-css', v.className)
+                style.setAttribute('bili-uid-cleaner-css', v.className)
                 shadowRoot.appendChild(style)
             })
 
-            // 记录节点
             if (self.shadowStore.has(tag)) {
                 self.shadowStore.get(tag)!.add(shadowRoot)
             } else {
                 self.shadowStore.set(tag, new Set([shadowRoot]))
             }
 
-            // 监听节点
             if (self.observerStore.has(tag)) {
                 for (const [observer, config] of self.observerStore.get(tag)!) {
                     observer.observe(shadowRoot, config)
@@ -96,7 +73,6 @@ export class Shadow {
             return shadowRoot
         }
 
-        // 官方初始化节点有时会用shadowRoot.innerHTML破坏自定义style（如BILI-RICH-TEXT, BILI-AVATAR）
         const origShadowInnerHTML = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'innerHTML')
         Object.defineProperty(ShadowRoot.prototype, 'innerHTML', {
             get() {
@@ -107,7 +83,7 @@ export class Shadow {
                 if (tagName && self.cssStore.has(tagName)) {
                     const shadowStyles = self.cssStore.get(tagName)
                     shadowStyles?.forEach((v) => {
-                        value += `<style bili-cleaner-css="${v.className}">${v.css}</style>`
+                        value += `<style bili-uid-cleaner-css="${v.className}">${v.css}</style>`
                     })
                 }
                 origShadowInnerHTML!.set!.call(this, value)
@@ -115,12 +91,6 @@ export class Shadow {
         })
     }
 
-    /**
-     * 新增需要在shadowDOM内注入的样式
-     * @param tag tagName
-     * @param className css类名
-     * @param css 样式
-     */
     addShadowStyle(tag: TagName, className: string, css: string) {
         tag = tag.toUpperCase()
         const curr = this.cssStore.get(tag)
@@ -135,17 +105,12 @@ export class Shadow {
             nodes?.forEach((node) => {
                 const style = document.createElement('style')
                 style.textContent = css
-                style.setAttribute('bili-cleaner-css', className)
+                style.setAttribute('bili-uid-cleaner-css', className)
                 node.appendChild(style)
             })
         }
     }
 
-    /**
-     * 移除需要在shadowDOM内注入的样式
-     * @param tag tagName
-     * @param className css类名
-     */
     removeShadowStyle(tag: TagName, className: string) {
         tag = tag.toUpperCase()
         const curr = this.cssStore.get(tag)
@@ -161,17 +126,11 @@ export class Shadow {
         if (this.shadowStore.size) {
             const nodes = this.shadowStore.get(tag)
             nodes?.forEach((node) => {
-                node.querySelectorAll(`style[bili-cleaner-css="${className}"]`).forEach((v) => v.remove())
+                node.querySelectorAll(`style[bili-uid-cleaner-css="${className}"]`).forEach((v) => v.remove())
             })
         }
     }
 
-    /**
-     * 新增shadowRoot内MutationObserver
-     * @param tag tagName
-     * @param observer MutationObserver
-     * @param config Observer配置
-     */
     addShadowObserver(tag: TagName, observer: MutationObserver, config: MutationObserverInit) {
         tag = tag.toUpperCase()
         const curr = this.observerStore.get(tag)

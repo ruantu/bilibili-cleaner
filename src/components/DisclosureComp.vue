@@ -31,13 +31,10 @@ import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/vue'
 import { ChevronUpIcon } from '@heroicons/vue/20/solid'
 
 defineProps<{
-    // 小标题
     title: string
 
-    // 是否折叠
     isFold?: boolean
 
-    // 是否为特殊组
     isSpecial?: boolean
 }>()
 </script>

@@ -1,10 +1,8 @@
-import { normalizeUid, UidFilter, uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { normalizeUid, uidFilters, uidFromSpaceUrl } from '@/modules/filters/core/uid'
 import fetchHook from '@/utils/fetch'
 
-export const uploaderFilter = new UidFilter('dynamic')
-export const uploaderStatusKey = 'dyn-uploader-filter-status'
+export const uploaderFilter = uidFilters.dynamic
 
-// 顶栏按作品链接，动态列表按动态 ID 关联发布人。只在当前页缓存，不按昵称推断。
 const authors = {
     nav: new Map<string, string | null>(),
     all: new Map<string, string | null>(),
@@ -26,7 +24,6 @@ type FeedPost = { id_str?: string; modules?: { module_author?: FeedAuthor } }
 
 const feedAuthorUid = (author?: FeedAuthor) => agree(normalizeUid(author?.mid), uidFromSpaceUrl(author?.jump_url))
 
-// 长列表翻页后，已渲染卡片仍保留该作品的匹配或冲突状态，节点复用则重新判断。
 const resolved = new WeakMap<HTMLElement, { key: string; uid: string | null }>()
 
 const lookup = (card: HTMLElement, kind: keyof typeof authors, key: string | null | undefined) => {
@@ -38,14 +35,12 @@ const lookup = (card: HTMLElement, kind: keyof typeof authors, key: string | nul
     const uid = agree(current, prior?.key === key ? prior.uid : undefined)
     if (uid === undefined) return
     if (uid === null && current) {
-        // 缓存曾淘汰此作品，仍挂载的旧卡片可以帮助发现同一链接对应多个作者。
         cache.set(key, null)
     }
     if (prior?.key !== key || prior.uid !== uid) resolved.set(card, { key, uid })
     return uid
 }
 
-// 仅匹配由路径确定作品的链接，忽略分享参数、锚点和尾部斜杠。
 const contentKey = (href: string | null | undefined) => {
     if (!href) return
     try {
@@ -86,19 +81,15 @@ export const registerFeed = (kind: keyof typeof authors, refresh: () => void) =>
                 if (uid === undefined) continue
                 const previous = cache.get(key)
                 if (previous === uid || previous === null) continue
-                // 同一作品对应多个发布人时，不能再用这个键识别用户。
                 cache.set(key, previous === undefined ? uid : null)
                 if (cache.size > 512) cache.delete(cache.keys().next().value!)
                 changed = true
             }
             if (changed) refresh()
-        } catch {
-            // 不影响原页面读取响应。
-        }
+        } catch {}
     })
 }
 
-// 同一作者节点随卡片换作品时，旧的 data-mid 或链接也可能还没更新。
 const lastPublisher = new WeakMap<Element, { key: string; uid: string }>()
 const userUid = (node: Element | null, key: string | undefined, confirmed: string | null | undefined) => {
     if (!node) return
@@ -121,7 +112,6 @@ export const headerUid = (card: HTMLElement) => {
     return agree(userUid(card.querySelector('.user-name'), key, cached), cached) ?? undefined
 }
 
-// 不从正文、@ 提及或转发原文中提取发布人。
 const publisherElement = (card: Element, selector: string) => {
     const node = card.querySelector(selector)
     return node?.closest('.bili-dyn-content, .bili-dyn-content__orig') ? null : node
@@ -139,7 +129,6 @@ export const dynamicUid = (card: HTMLElement) => {
     const time = publisherElement(item, '.bili-dyn-item__header .bili-dyn-time')
     const link = time?.closest('a[href]') ?? time?.querySelector('a[href]')
     const key = contentKey(link?.getAttribute('href'))
-    // 虚拟列表可能先更新 data-did，再更新组件和头像。过渡期间不使用旧作者。
     const post = componentPost(item)
     const wrapper = item === card ? undefined : componentPost(card)
     const id = agree(

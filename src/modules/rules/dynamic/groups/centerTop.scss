@@ -1,4 +1,3 @@
-// 隐藏 动态发布框
 html[hide-dynamic-page-bili-dyn-publishing] {
     .bili-dyn-publishing {
         display: none !important;
@@ -8,14 +7,12 @@ html[hide-dynamic-page-bili-dyn-publishing] {
     }
 }
 
-// 隐藏 UP 主列表
 html[hide-dynamic-page-up-list] {
     section:has(.bili-dyn-up-list) {
         display: none !important;
     }
 }
 
-// 双行显示 UP 主列表
 html[dynamic-page-up-list-dual-line-mode] {
     .bili-dyn-up-list__content {
         display: grid !important;
@@ -32,7 +29,6 @@ html[dynamic-page-up-list-dual-line-mode] {
         padding: 10px !important;
     }
 
-    // 左右按钮突出显示
     .bili-dyn-up-list__nav__btn {
         zoom: 1.4;
         transition: background-color 0.1s linear;
@@ -43,7 +39,6 @@ html[dynamic-page-up-list-dual-line-mode] {
     }
 }
 
-// 淡化 UP 主列表 已查看项
 html[dynamic-page-up-list-checked-item-opacity] {
     .bili-dyn-up-list__item:not(.active):has(
             .bili-dyn-up-list__item__face .bili-dyn-up-list__item__face__img:only-child
@@ -57,9 +52,7 @@ html[dynamic-page-up-list-checked-item-opacity] {
     }
 }
 
-// 隐藏 UP 主列表 已查看项
 html[dynamic-page-up-list-checked-item-hide] {
-    // keyframes 不支持 display, 但chrome可正常处理, firefox不消失
     @keyframes disappear {
         0% {
             opacity: 1;
@@ -88,7 +81,6 @@ html[dynamic-page-up-list-checked-item-hide] {
     }
 }
 
-// 隐藏 UP 主列表 已查看项 firefox无动画
 @supports (-moz-appearance: none) {
     html[dynamic-page-up-list-checked-item-hide] {
         .bili-dyn-up-list__item:not(.active):has(
@@ -99,7 +91,6 @@ html[dynamic-page-up-list-checked-item-hide] {
     }
 }
 
-// 隐藏 动态分类Tab bar
 html[hide-dynamic-page-bili-dyn-list-tabs] {
     .bili-dyn-list-tabs {
         display: none !important;

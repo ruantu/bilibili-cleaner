@@ -116,7 +116,6 @@ export const homepageRcmdItems: Item[] = [
                 if (anchor) {
                     clearInterval(id)
 
-                    // 向下滚动时，调整anchor位置
                     let lastScrollTop = 0
                     let isPreload = false
                     window.addEventListener('scroll', function () {

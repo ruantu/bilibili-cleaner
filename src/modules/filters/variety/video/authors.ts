@@ -1,8 +1,7 @@
-import { UidFilter, uidFromSpaceUrl } from '@/modules/filters/core/uid'
+import { copySpaceLink, uidFilters, uidFromSpaceUrl } from '@/modules/filters/core/uid'
 import type { FilterContextMenu } from '@/types/filter'
 
 type AuthorSource = {
-    // 只在一张作品卡片或当前播放作品的作者面板内收集作者。
     work: string
     owner: string
     innerCard?: string
@@ -32,19 +31,19 @@ const collectAuthors = (card: Element, source: AuthorSource) => {
     return { uids: [...uids], singleUid }
 }
 
-export class VideoUidFilter extends UidFilter {
+const filter = uidFilters.video
+
+export class VideoAuthors {
     private readonly source: AuthorSource
 
     constructor(source: AuthorSource) {
-        super('video')
         this.source = source
     }
 
-    blockedAuthor = (video: HTMLElement) => {
-        // 首页、分区、搜索的外层容器可能包裹一张真正的作品卡片。
+    uids = (video: HTMLElement) => {
         const { innerCard } = this.source
         const card = innerCard && !video.matches(innerCard) ? video.querySelector(innerCard) ?? video : video
-        return this.firstBlocked(collectAuthors(card, this.source).uids)
+        return collectAuthors(card, this.source).uids
     }
 
     addAuthorMenu(
@@ -52,21 +51,21 @@ export class VideoUidFilter extends UidFilter {
         target: HTMLElement,
         owner: Element,
         name: string | undefined,
-        refresh: () => void,
         source = this.source,
     ) {
+        if (!filter.isEnable) return
         const card = owner.closest(source.work)
-        const group = card && this.isEnable ? collectAuthors(card, source) : undefined
+        const group = card ? collectAuthors(card, source) : undefined
         const links = authorLinks(owner)
         // 同一作者栏可能只有部分名字带链接，不能把相邻的链接当作点击目标。
         const clicked = target.closest('a') ?? owner.closest('a')
         if (clicked && !links.includes(clicked)) return
         const uid = uidFromSpaceUrl(clicked?.getAttribute('href')) ?? group?.singleUid
         if (!uid) return
-        this.addMenu(menus, uid, links.length > 1 ? clicked?.textContent?.trim() : name, refresh)
+        filter.addMenu(menus, uid, links.length > 1 ? clicked?.textContent?.trim() : name)
         if (group && group.uids.length > 1 && group.uids.includes(uid)) {
-            this.addGroupMenu(menus, group.uids, refresh)
+            filter.addGroupMenu(menus, group.uids)
         }
-        return uid
+        menus.push(copySpaceLink(uid))
     }
 }

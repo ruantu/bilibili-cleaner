@@ -1,22 +1,16 @@
-// 自动宽屏播放
 html[default-widescreen] {
-    // 修复mini播放模式主播放器宽度支撑问题
     &[player-is-wide] #playerWrap:has(.bpx-player-container[data-screen='mini']) {
         width: fit-content;
     }
 }
 
-// 自动网页全屏，临时防闪样式
 html[default-webscreen] {
-    // 加载状态临时样式
     &:not(.webscreen-loaded) {
-        // 隐藏滚动条
         scrollbar-width: none !important;
         &::-webkit-scrollbar {
             display: none !important;
         }
 
-        // webscreen-fix
         body {
             position: fixed !important;
             top: 0 !important;
@@ -37,7 +31,6 @@ html[default-webscreen] {
                 width: 100vw !important;
             }
 
-            // mode-webscreen
             #playerWrap {
                 width: 100vw !important;
                 height: 100vh !important;
@@ -136,40 +129,33 @@ html[default-webscreen] {
             padding-top: 100vh;
         }
 
-        // 隐藏小窗
         .float-nav-exp .nav-menu .item.mini,
         .fixed-sidenav-storage .mini-player-window {
             display: none !important;
         }
 
-        // 投币收藏弹窗
         .bili-dialog-m {
             z-index: 100000 !important;
         }
 
-        // 滚动条
         &::-webkit-scrollbar {
             display: none !important;
         }
     }
 
-    // msg bubble
     .bili-msg {
         z-index: 100001 !important;
     }
 
-    // 选集列表防止滚动穿透
     .bpx-player-ctrl-eplist-menu-wrap {
         overscroll-behavior: none;
     }
 }
 
-// 网页全屏时 页面可滚动
 html[webscreen-scrollable] {
     @include video-scrollable;
 }
 
-// 网页全屏时 页面可滚动 firefox滚动条
 @supports (-moz-appearance: none) {
     html[webscreen-scrollable] {
         &:has(.webscreen-fix) {
@@ -178,12 +164,10 @@ html[webscreen-scrollable] {
     }
 }
 
-// 全屏时 页面可滚动
 html[fullscreen-scrollable] {
     @include video-scrollable;
 }
 
-// 全屏时 页面可滚动 firefox滚动条
 @supports (-moz-appearance: none) {
     html[fullscreen-scrollable] {
         &:has(.webscreen-fix) {
@@ -192,15 +176,12 @@ html[fullscreen-scrollable] {
     }
 }
 
-// 网页全屏滚动时 启用小窗播放器
 html[screen-scrollable-enable-mini-player] {
-    // 隐藏小窗右上角叉号，点了会退出全屏
     .webscreen-fix .bpx-player-mini-close {
         display: none !important;
     }
 }
 
-// 全屏滚动时 在视频底部显示顶栏
 // issue #199, 参考 https://greasyfork.org/scripts/445241
 html[screen-scrollable-move-header-bottom] {
     .webscreen-fix {
@@ -214,7 +195,6 @@ html[screen-scrollable-move-header-bottom] {
             position: relative !important;
         }
 
-        // 新版顶栏
         .bili-header.bili-header--fixed .bili-header__bar {
             position: relative !important;
         }
@@ -222,7 +202,6 @@ html[screen-scrollable-move-header-bottom] {
             padding-top: 64px !important;
         }
 
-        // 适配 bilibli evolved
         .custom-navbar[role='navigation'] {
             top: 100vh !important;
             z-index: 1000 !important;
@@ -235,13 +214,11 @@ html[screen-scrollable-move-header-bottom] {
         }
     }
 
-    // 动画闪现问题
     .custom-navbar[role='navigation'] {
         transition: unset !important;
     }
 }
 
-// 播放器和视频信息 交换位置
 html[video-page-exchange-player-position] {
     body:not(.webscreen-fix) :is(.left-container, .playlist-container--left) {
         display: flex !important;
@@ -259,13 +236,11 @@ html[video-page-exchange-player-position] {
         height: auto !important;
         padding-top: 16px !important;
 
-        // 高权限消除展开标题的间距
         margin-bottom: 0 !important;
     }
 
     // fix #80, fix #347
     &[player-is-wide] {
-        // 逆向魔法，勿动
         $player-width: calc(380px + clamp(543px, min(100vw - 648px, 100vh * 16 / 9 - 691px), 1569px));
         $player-height: calc($player-width * 9 / 16);
         body:not(.webscreen-fix) {
@@ -279,7 +254,6 @@ html[video-page-exchange-player-position] {
             }
         }
 
-        // “非全屏时 关闭弹幕栏” 影响距离
         &[video-page-hide-bpx-player-sending-area] body:not(.webscreen-fix) {
             .up-panel-container {
                 margin-top: calc(30px + $player-height) !important;
@@ -287,17 +261,14 @@ html[video-page-exchange-player-position] {
         }
     }
 
-    // msg bubble
     .bili-msg {
         z-index: 100001 !important;
     }
 }
 
-// 普通播放 视频宽度调节
 html[normalscreen-width] {
     $normal-width: min(calc(100vw - 400px), var(--normalscreen-width));
 
-    // normal 调节评论宽度、播放器宽度，data-screen未赋值时按normal处理
     &:not([player-is-wide]):has(
             #bilibili-player .bpx-player-container[data-screen='normal'],
             #bilibili-player .bpx-player-container:not([data-screen])
@@ -305,13 +276,11 @@ html[normalscreen-width] {
         #playerWrap {
             height: fit-content !important;
 
-            // placeholder
             #bilibili-player-placeholder-top {
                 width: $normal-width !important;
                 aspect-ratio: 16 / 9 !important;
             }
 
-            // player
             #bilibili-player {
                 width: $normal-width;
                 height: fit-content;
@@ -322,14 +291,12 @@ html[normalscreen-width] {
             }
         }
 
-        // comment
         .left-container,
         .playlist-container--left {
             width: min(calc(100vw - 400px), var(--normalscreen-width)) !important;
         }
     }
 
-    // web + full 全屏滚动时调节评论宽度
     .webscreen-fix {
         .left-container,
         .playlist-container--left {
@@ -337,14 +304,12 @@ html[normalscreen-width] {
         }
     }
 
-    // mini 仅normal mini模式下调节宽度
     &:not([player-is-wide]):has(.bpx-player-container[data-screen='mini']) {
         .left-container,
         .playlist-container--left {
             width: min(calc(100vw - 400px), var(--normalscreen-width)) !important;
         }
 
-        // 高度填充
         #playerWrap {
             width: $normal-width !important;
             height: fit-content !important;
@@ -365,7 +330,6 @@ html[normalscreen-width] {
         }
     }
 
-    // wide 仅wide mini模式下调节背景色，去除切换小窗模式时宽度跳变
     &[player-is-wide]:has(.bpx-player-container[data-screen='mini']) {
         #bilibili-player {
             background-color: black !important;

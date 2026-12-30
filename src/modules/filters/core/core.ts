@@ -1,88 +1,70 @@
 import config from '@/config'
-import { SubFilterPair } from '@/types/filter'
-import { beginFilterCheck, hideEle, showEle } from '@/utils/tool'
-import { useThrottleFn } from '@vueuse/core'
-import { limitAsync } from 'es-toolkit/promise'
+import { hideEle, showEle, waitForEle } from '@/utils/tool'
+import type { UidFilter } from './uid'
 
-// 限制并发
-const limit = limitAsync((fn: () => Promise<void>) => fn(), 10)
+type Author = (card: HTMLElement) => string | string[] | undefined
 
-// 同一节流窗口内不同列表不能互相覆盖。一起唤醒，按元素跳过已被替代的请求。
-const pending: (() => void)[] = []
-const startBatch = useThrottleFn(() => {
-    for (const start of pending.splice(0)) start()
-}, 100, true)
+export const checkCards = (
+    cards: Iterable<HTMLElement>,
+    filter: UidFilter,
+    author: Author,
+    mode: 'sign' | 'style' = 'sign',
+) => {
+    for (const card of cards) {
+        let hide = false
+        try {
+            hide = filter.isEnable && filter.matches(author(card))
+        } catch {
+            hide = false
+        }
+        if (hide) hideEle(card, mode)
+        else showEle(card, mode)
+        if (filter.isEnable) card.setAttribute(config.filterVisitSign, '')
+        else card.removeAttribute(config.filterVisitSign)
+    }
+}
 
-/**
- * 对元素并发检测。普通过滤可由白名单豁免，强制黑名单优先。
- * @param enableFilterVisitSign 是否标记已检测过
- * @param hideMode style 用 display 隐藏，sign 用属性隐藏
- * @param noThrottle 需要立即获取过滤结果时跳过节流
- */
-export const coreCheck = async (
-    elements: HTMLElement[],
-    enableFilterVisitSign = true,
-    hideMode: 'style' | 'sign',
-    blackPairs: SubFilterPair[],
-    whitePairs?: SubFilterPair[],
-    forceBlackPairs?: SubFilterPair[],
-    noThrottle?: boolean,
-): Promise<Set<number>> => {
-    const current = beginFilterCheck(elements)
-    if (!noThrottle) {
-        await new Promise<void>((resolve) => {
-            pending.push(resolve)
-            void startBatch()
+export const scheduleCheck = (check: (incremental: boolean) => void) => {
+    let pending = false
+    let full = false
+    return (incremental = false) => {
+        if (!incremental) full = true
+        if (pending) return
+        pending = true
+        requestAnimationFrame(() => {
+            const runFull = full
+            full = pending = false
+            check(!runFull)
         })
     }
-    const toHideIdx = new Set<number>()
-    if (!elements.some(current)) return toHideIdx
+}
 
-    const tasks = elements.map((el, idx) =>
-        limit(async () => {
-            if (!current(el)) return
-            const blackTasks: Promise<void>[] = []
-            blackPairs.forEach((pair) => {
-                blackTasks.push(pair[0].check(el, pair[1]))
-            })
-            const forceBlackTasks: Promise<void>[] = []
-            forceBlackPairs?.forEach((pair) => {
-                forceBlackTasks.push(pair[0].check(el, pair[1]))
-            })
-            await Promise.all(blackTasks).catch(async () => {
-                // 命中黑名单，构建白名单任务
-                const whiteTasks: Promise<void>[] = []
-                whitePairs?.forEach((pair) => {
-                    whiteTasks.push(pair[0].check(el, pair[1]))
-                })
-                await Promise.all(whiteTasks)
-                    .then(() => {
-                        // 命中黑名单，未命中白名单
-                        toHideIdx.add(idx)
-                    })
-                    .catch(() => {})
-            })
-            await Promise.all(forceBlackTasks).catch(() => {
-                // 命中高权限黑名单
-                toHideIdx.add(idx)
-            })
-        }),
-    )
+export const waitForList = (selector: string) =>
+    waitForEle(document, selector, (node) => node.matches(selector) || !!node.querySelector(selector))
 
-    await Promise.all(tasks)
-        .catch(() => {})
-        .finally(() => {
-            for (const idx of toHideIdx) {
-                if (!current(elements[idx])) toHideIdx.delete(idx)
+export const hasReusedCards = (changes: MutationRecord[]) => {
+    for (const { addedNodes } of changes) {
+        for (const node of addedNodes ?? []) {
+            if (!(node instanceof Element)) continue
+            if (node.hasAttribute(config.filterVisitSign) || node.querySelector(`[${config.filterVisitSign}]`)) {
+                return true
             }
-            // 隐藏元素、标记已访问
-            requestAnimationFrame(() => {
-                for (let i = 0; i < elements.length; i++) {
-                    if (!current(elements[i])) continue
-                    toHideIdx.has(i) ? hideEle(elements[i], hideMode) : showEle(elements[i], hideMode)
-                    enableFilterVisitSign && elements[i].setAttribute(config.filterVisitSign, '')
-                }
-            })
-        })
-    return toHideIdx
+        }
+    }
+    return false
+}
+
+export const observeList = async (
+    filter: UidFilter,
+    selector: string,
+    check: (root: HTMLElement) => void,
+    attributes = ['href'],
+) => {
+    const root = await waitForList(selector)
+    if (!root) return
+    const refresh = scheduleCheck(() => check(root))
+    filter.load(refresh)
+    new MutationObserver((changes) => {
+        if (filter.isEnable || hasReusedCards(changes)) refresh()
+    }).observe(root, { childList: true, subtree: true, attributeFilter: attributes })
 }

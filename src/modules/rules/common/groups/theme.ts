@@ -5,27 +5,22 @@ import { usePreferredDark } from '@vueuse/core'
 import { useCookies } from '@vueuse/integrations/useCookies'
 import { ref, watch } from 'vue'
 
-// 同步夜间模式状态
 const themeState = useGMValue('common-theme-dark', 'off', {
     deep: false,
     debounce: 1000,
 })
 
-// 夜间模式状态
-export const isDarkMode = ref(false)
+const isDarkMode = ref(false)
 const isDark = usePreferredDark()
 let isAutoMode = themeState.value === 'auto'
 
-// 是否禁止修改lab-style属性
 let labStyleLock = false
 
 const origSetAttribute = Element.prototype.setAttribute
 
-// 启用夜间模式
 const enableDarkMode = () => {
     isDarkMode.value = true
 
-    // 直播页设定夜间模式, 拦截其他代码修改lab-style
     if (isPageLive()) {
         document.documentElement.setAttribute('common-theme-dark-page', 'live')
         document.documentElement.setAttribute('lab-style', 'dark')
@@ -68,7 +63,6 @@ const enableDarkMode = () => {
     })
 }
 
-// 禁用夜间模式
 const disableDarkMode = () => {
     isDarkMode.value = false
 
@@ -100,7 +94,6 @@ const disableDarkMode = () => {
     })
 }
 
-// 监听状态切换
 watch(themeState, (value) => {
     if (value === 'on') {
         if (!isDarkMode.value) {
@@ -118,7 +111,6 @@ watch(themeState, (value) => {
     }
 })
 
-// 跟随系统夜间模式
 watch(
     isDark,
     (v) => {
@@ -132,17 +124,6 @@ watch(
     },
     { immediate: true },
 )
-
-export const toggleDarkMode = () => {
-    isAutoMode = false
-    if (isDarkMode.value) {
-        disableDarkMode()
-        themeState.value = 'off'
-    } else {
-        enableDarkMode()
-        themeState.value = 'on'
-    }
-}
 
 export const commonThemeItems: Item[] = [
     {

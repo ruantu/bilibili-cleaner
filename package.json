@@ -14,8 +14,6 @@
         "@tailwindcss/vite": "^4.3.5",
         "@vueuse/core": "^14.4.0",
         "@vueuse/integrations": "^14.4.0",
-        "emoji-regex-xs": "^2.0.1",
-        "n-gram": "^2.0.2",
         "pinia": "^3.0.4",
         "tailwindcss": "^4.3.5",
         "universal-cookie": "^8.1.2",

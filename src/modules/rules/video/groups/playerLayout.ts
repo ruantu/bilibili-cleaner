@@ -4,13 +4,10 @@ import { isEditableEvent, playerGoTo, waitForEle } from '@/utils/tool'
 import { wideScreenManager } from '@/utils/widePlayer'
 import { useEventListener } from '@vueuse/core'
 
-// 禁用滚动调音量
 let preventVolumeTune = false
-// 网页全屏时劫持小窗切换
 const origGetBoundingClientRect = Element.prototype.getBoundingClientRect
 let cleanUp = () => {}
 
-// 当前是否是网页全屏模式（包含全屏滚动时的小窗模式）
 const isWebScreen = (): boolean => {
     if (unsafeWindow.player?.getManifest()?.screenKind === 2) {
         return true
@@ -18,18 +15,15 @@ const isWebScreen = (): boolean => {
     return document.body?.classList.contains('webscreen-fix')
 }
 
-// 当前是否是mini模式
 const isMiniScreen = (): boolean => {
     return unsafeWindow.player?.getManifest()?.screenKind === 3
 }
 
-// 网页全屏或全屏时阻止滚动音量调节
 for (const eventName of ['mousewheel', 'DOMMouseScroll', 'wheel']) {
     useEventListener(
         window,
         eventName,
         (e: WheelEvent) => {
-            // 选集区域允许滚动
             const target = e.target as HTMLElement
             if (target instanceof Element && target.closest('.bpx-player-ctrl-eplist')) {
                 return
@@ -42,16 +36,15 @@ for (const eventName of ['mousewheel', 'DOMMouseScroll', 'wheel']) {
     )
 }
 
-// 全屏可滚动 = 网页全屏功能 + html/body元素申请全屏
 const toggleFullScreen = () => {
     const fullScreenStatus = (): 'ele' | 'f11' | 'not' => {
         if (document.fullscreenElement) {
-            return 'ele' // 由元素申请的全屏
+            return 'ele'
         }
         if (window.innerWidth === screen.width && window.innerHeight === screen.height) {
-            return 'f11' // 用户F11的全屏
+            return 'f11'
         }
-        return 'not' // 非全屏
+        return 'not'
     }
 
     switch (fullScreenStatus()) {
@@ -74,7 +67,6 @@ const toggleFullScreen = () => {
     }
 }
 
-// 拦截全屏按钮单击
 const handleFullScreenClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement
     if (
@@ -86,7 +78,6 @@ const handleFullScreenClick = (e: MouseEvent) => {
     }
 }
 
-// 拦截双击全屏
 const handleFullScreenDblClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement
     if (
@@ -99,7 +90,6 @@ const handleFullScreenDblClick = (e: MouseEvent) => {
     }
 }
 
-// 拦截 F 键全屏
 const handleKeyFPress = (e: KeyboardEvent) => {
     if (e.key.toLocaleLowerCase() !== 'f' || e.ctrlKey || e.altKey || e.metaKey) {
         return
@@ -119,16 +109,15 @@ export const videoPlayerLayoutItems: Item[] = [
         name: '自动宽屏播放',
         enableFn: () => {
             unsafeWindow.isWide = true
-            wideScreenManager.lock() // 锁定宽屏模式
+            wideScreenManager.lock()
             const listener = () => {
                 window.scrollTo(0, 64)
-                // 监听宽屏按钮出现
                 waitForEle(document.body, '.bpx-player-ctrl-wide', (node: HTMLElement): boolean => {
                     return node.className.includes('bpx-player-ctrl-wide')
                 }).then((wideBtn) => {
                     if (wideBtn) {
                         wideBtn.click()
-                        wideScreenManager.unlock() // 解锁，允许修改宽屏模式
+                        wideScreenManager.unlock()
                     }
                 })
             }
@@ -147,7 +136,6 @@ export const videoPlayerLayoutItems: Item[] = [
                         .requestStatue(2)
                         .then(() => {
                             clearInterval(id)
-                            // 播放器占满屏幕时隐藏临时样式
                             const id2 = setInterval(() => {
                                 const container = document.querySelector<HTMLElement>(
                                     '#bilibili-player .bpx-player-container',
@@ -169,7 +157,6 @@ export const videoPlayerLayoutItems: Item[] = [
                         .catch(() => {})
                 }
             }, 100)
-            // 修复方向键默认不调音量问题，在用户按上下方向键时聚焦一下player，对自动连播生效
             document.addEventListener(
                 'keydown',
                 (e) => {
@@ -235,8 +222,6 @@ export const videoPlayerLayoutItems: Item[] = [
         name: '网页全屏滚动时 启用小窗播放器',
         description: ['会导致播放器内选集列表滚动失效', '实验功能，不支持真全屏'],
         enableFn: () => {
-            // 劫持 getBoundingClientRect
-            // 网页全屏滚动时，对小窗触发元素强行返回 top=999999
             Element.prototype.getBoundingClientRect = function () {
                 if (
                     !document.fullscreenElement &&
@@ -253,15 +238,12 @@ export const videoPlayerLayoutItems: Item[] = [
                 return origGetBoundingClientRect.call(this)
             }
 
-            // 网页全屏时接管小窗切换
             cleanUp = useEventListener(window, 'scroll', () => {
                 if (!document.fullscreenElement && isWebScreen()) {
                     const currIsMiniScreen = isMiniScreen()
-                    // 向下滚动离开第一屏，mini模式
                     if (!currIsMiniScreen && scrollY >= innerHeight * 1.05) {
                         playerGoTo('mini')
                     }
-                    // 向上滚动进入第一屏，恢复网页全屏
                     else if (currIsMiniScreen && scrollY < innerHeight * 1.05) {
                         playerGoTo('web')
                     }

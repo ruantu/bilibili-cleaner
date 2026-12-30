@@ -1,11 +1,6 @@
 export declare global {
     interface Window {
         isWide?: boolean
-        __INITIAL_STATE__?: {
-            related?: {
-                bvid?: string
-            }[]
-        }
         __NEXT_DATA__?: any
         EmbedPlayer?: {
             instance?: {

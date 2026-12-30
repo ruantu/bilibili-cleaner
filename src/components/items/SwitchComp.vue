@@ -1,35 +1,17 @@
 <template>
-    <SwitchGroup class="m-0.5 h-fit w-full rounded-lg py-1 hover:bg-blue-50/50">
-        <div class="flex items-center">
-            <SwitchLabel class="flex flex-1 flex-row text-black">
-                <Switch
-                    v-model="enabled"
-                    :class="enabled ? 'bg-[#00AEEC]' : 'bg-gray-200'"
-                    class="relative inline-flex h-6 w-11 items-center rounded-full outline-hidden transition-colors"
-                >
-                    <span
-                        :class="enabled ? 'translate-x-6' : 'translate-x-1'"
-                        class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
-                    />
-                </Switch>
-                <p class="ml-2 flex-1">{{ name }}</p>
-            </SwitchLabel>
-        </div>
-    </SwitchGroup>
-    <DescriptionComp class="pl-9" v-if="description?.length" :description="description"></DescriptionComp>
+    <SwitchControl v-model="enabled" :name="name" :description="description" />
 </template>
 
 <script setup lang="ts">
 import { ISwitchItem } from '@/types/item'
 import { logger } from '@/utils/logger'
 import { GM_getValue, GM_setValue } from '$'
-import { Switch, SwitchGroup, SwitchLabel } from '@headlessui/vue'
 import { ref, watch } from 'vue'
-import DescriptionComp from './DescriptionComp.vue'
+import SwitchControl from './SwitchControl.vue'
 
 const item = defineProps<ISwitchItem>()
 
-const enabled = ref(GM_getValue(item.id, item.defaultEnable))
+const enabled = ref(GM_getValue(item.id, item.defaultEnable ?? false))
 
 watch(enabled, () => {
     try {

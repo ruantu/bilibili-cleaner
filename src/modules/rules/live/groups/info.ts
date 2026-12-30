@@ -1,7 +1,6 @@
 import { Item } from '@/types/item'
 import { isEditableEvent } from '@/utils/tool'
 
-// 拦截 G 键关注
 const handleKeyGPress = (e: KeyboardEvent) => {
     if (e.key.toLocaleLowerCase() !== 'g' || e.ctrlKey || e.altKey || e.metaKey) {
         return

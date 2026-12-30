@@ -3,7 +3,7 @@ import { waitForHead } from '@/utils/init'
 import { logger } from '@/utils/logger'
 import { GM_getValue } from '$'
 import { useMagicKeys } from '@vueuse/core'
-import { articleFilters, commentFilters, dynamicFilters, loadFilterStyle, videoFilters } from './filters'
+import { loadFilters, loadFilterStyle } from './filters'
 import { loadRuleStyle, rules } from './rules'
 
 const loadSwitchItem = (item: ISwitchItem) => {
@@ -56,7 +56,6 @@ const loadListItem = (item: IListItem) => {
     }
 }
 
-/** 载入规则列表 */
 const loadRules = () => {
     for (const rule of rules) {
         if (rule.checkFn()) {
@@ -89,39 +88,6 @@ const loadRules = () => {
     }
 }
 
-/** 载入过滤器 */
-const loadFilters = () => {
-    const filters = [...videoFilters, ...commentFilters, ...dynamicFilters, ...articleFilters]
-    for (const filter of filters) {
-        if (filter.checkFn()) {
-            try {
-                filter.entry()
-                for (const group of filter.groups) {
-                    for (const item of group.items) {
-                        switch (item.type) {
-                            case 'switch':
-                                loadSwitchItem(item)
-                                break
-                            case 'number':
-                                loadNumberItem(item)
-                                break
-                            case 'list':
-                                loadListItem(item)
-                                break
-                            case 'string':
-                                loadStringItem(item)
-                                break
-                        }
-                    }
-                }
-            } catch (err) {
-                logger.error(`loadFilters filter ${filter.name} error`, err)
-            }
-        }
-    }
-}
-
-/** 快捷键 Alt + B，快速禁用全部 CSS 样式 */
 const loadRulesHotKey = () => {
     try {
         useMagicKeys({
@@ -129,7 +95,7 @@ const loadRulesHotKey = () => {
             onEventFired(e) {
                 if (e.type === 'keydown' && e.altKey && e.key.toLocaleLowerCase() === 'b') {
                     e.preventDefault()
-                    const styleNodes = document.querySelectorAll<HTMLStyleElement>('style.bili-cleaner-css')
+                    const styleNodes = document.querySelectorAll<HTMLStyleElement>('style.bili-uid-cleaner-css')
                     styleNodes.forEach((node) => (node.disabled = !node.disabled))
                 }
             },

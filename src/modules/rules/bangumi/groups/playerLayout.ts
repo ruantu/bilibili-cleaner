@@ -3,13 +3,10 @@ import { Item } from '@/types/item'
 import { isEditableEvent, playerGoTo } from '@/utils/tool'
 import { useEventListener } from '@vueuse/core'
 
-// 禁用滚动调音量
 let preventVolumeTune = false
 
-// 监听器清理函数
 let cleanUp = () => {}
 
-// 当前是否是网页全屏模式（包含全屏滚动时的小窗模式）
 const isWebScreen = (): boolean => {
     if (unsafeWindow.player?.getManifest()?.screenKind === 2) {
         return true
@@ -17,18 +14,15 @@ const isWebScreen = (): boolean => {
     return !!document.querySelector('#bilibili-player-wrap[class^=video_playerFullScreen]')
 }
 
-// 当前是否是mini模式
 const isMiniScreen = (): boolean => {
     return unsafeWindow.player?.getManifest()?.screenKind === 3
 }
 
-// 网页全屏或全屏时阻止滚动音量调节
 for (const eventName of ['mousewheel', 'DOMMouseScroll', 'wheel']) {
     useEventListener(
         window,
         eventName,
         (e: WheelEvent) => {
-            // 选集区域允许滚动
             const target = e.target as HTMLElement
             if (typeof target.className === 'string' && target.className.startsWith('bpx-player-ctrl-eplist')) {
                 return
@@ -41,16 +35,15 @@ for (const eventName of ['mousewheel', 'DOMMouseScroll', 'wheel']) {
     )
 }
 
-// 全屏可滚动 = 网页全屏功能 + html/body元素申请全屏
 const toggleFullScreen = () => {
     const fullScreenStatus = (): 'ele' | 'f11' | 'not' => {
         if (document.fullscreenElement) {
-            return 'ele' // 由元素申请的全屏
+            return 'ele'
         }
         if (window.innerWidth === screen.width && window.innerHeight === screen.height) {
-            return 'f11' // 用户F11的全屏
+            return 'f11'
         }
-        return 'not' // 非全屏
+        return 'not'
     }
 
     switch (fullScreenStatus()) {
@@ -73,7 +66,6 @@ const toggleFullScreen = () => {
     }
 }
 
-// 拦截全屏按钮单击
 const handleFullScreenClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement
     if (
@@ -85,7 +77,6 @@ const handleFullScreenClick = (e: MouseEvent) => {
     }
 }
 
-// 拦截双击全屏
 const handleFullScreenDblClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement
     if (
@@ -98,7 +89,6 @@ const handleFullScreenDblClick = (e: MouseEvent) => {
     }
 }
 
-// 拦截 F 键全屏
 const handleKeyFPress = (e: KeyboardEvent) => {
     if (e.key.toLocaleLowerCase() !== 'f' || e.ctrlKey || e.altKey || e.metaKey) {
         return
@@ -186,7 +176,6 @@ export const bangumiPlayerLayoutItems: Item[] = [
                 window,
                 'scroll',
                 (e: Event) => {
-                    // bangumi页面网页全屏原生支持小窗
                     // 拦截真全屏模式scroll，避免出现小窗掉出全屏
                     if (document.fullscreenElement) {
                         e.stopImmediatePropagation()

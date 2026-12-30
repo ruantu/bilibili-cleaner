@@ -20,7 +20,6 @@ export const commonBasicItems: Item[] = [
         type: 'switch',
         id: 'border-radius',
         name: '页面直角化，去除圆角',
-        // 根据当前页面选定attribute name
         attrName: ((): string | undefined => {
             if (isPageDynamic()) {
                 return 'border-radius-dynamic'
@@ -77,11 +76,9 @@ export const commonBasicItems: Item[] = [
         enableFn: async () => {
             const cleanParams = (url: string): string => {
                 try {
-                    // 直播域名各种iframe页面（天选、抽奖）和活动页特殊处理
                     if (url.match(/live\.bilibili\.com\/(p\/html|activity|blackboard)/)) {
                         return url
                     }
-                    // https://www.bilibili.com/pc/community/copyright 页面过滤
                     if (url.match(/bilibili\.com\/pc\/community\/copyright/)) {
                         return url
                     }
@@ -119,7 +116,6 @@ export const commonBasicItems: Item[] = [
                         'extra_jump_from',
                         'buvid',
                     ])
-                    // video page new params
                     if (isPageVideo()) {
                         keysToRemove.add('image_material_id')
                         keysToRemove.add('creative_id')
@@ -137,7 +133,6 @@ export const commonBasicItems: Item[] = [
                         keysToRemove.add('wxfid')
                         keysToRemove.add('share_times')
                     }
-                    // watchlater page new params
                     if (isPageWatchlater()) {
                         keysToRemove.add('watchlater_cfg')
                     }

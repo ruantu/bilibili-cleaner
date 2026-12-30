@@ -27,7 +27,6 @@ watchThrottled(
     currValue,
     (newValue, oldValue) => {
         try {
-            // 样式生效、失效
             if (oldValue === item.disableValue) {
                 if (!item.noStyle) {
                     document.documentElement.setAttribute(item.attrName ?? item.id, '')

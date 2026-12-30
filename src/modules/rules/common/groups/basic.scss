@@ -1,4 +1,3 @@
-// 圆角化 动态页
 html[border-radius-dynamic] {
     #nav-searchform,
     .nav-search-content,
@@ -37,7 +36,6 @@ html[border-radius-dynamic] {
     }
 }
 
-// 圆角化 直播页
 html[border-radius-live] {
     .live-player-ctnr.minimal,
     .card-box .card-list .card-item,
@@ -80,7 +78,6 @@ html[border-radius-live] {
     }
 }
 
-// 圆角化 搜索页
 html[border-radius-search] {
     #nav-searchform,
     .nav-search-content,
@@ -98,7 +95,6 @@ html[border-radius-search] {
     }
 }
 
-// 圆角化 播放页
 html[border-radius-video] {
     #nav-searchform,
     .nav-search-content,
@@ -139,7 +135,6 @@ html[border-radius-video] {
     }
 }
 
-// 圆角化 番剧页
 html[border-radius-bangumi] {
     a[class^='mediainfo_mediaCover'],
     a[class^='mediainfo_btnHome'],
@@ -182,7 +177,6 @@ html[border-radius-bangumi] {
     }
 }
 
-// 圆角化 首页
 html[border-radius-homepage] {
     #nav-searchform,
     .nav-search-content,
@@ -222,7 +216,6 @@ html[border-radius-homepage] {
     }
 }
 
-// 圆角化 热门页
 html[border-radius-popular] {
     #nav-searchform,
     .nav-search-content,
@@ -241,7 +234,6 @@ html[border-radius-popular] {
     }
 }
 
-// 圆角化 热门页
 html[border-radius-space] {
     #nav-searchform,
     .home-aside-section > *,
@@ -258,7 +250,6 @@ html[border-radius-space] {
     }
 }
 
-// 圆角化 新版分区页
 html[border-radius-channel] {
     #nav-searchform,
     .nav-search-content,
@@ -285,10 +276,7 @@ html[border-radius-channel] {
     }
 }
 
-// 美化页面滚动条
 html[beauty-scrollbar] {
-    // Chrome 121+支持sidebar新属性，但难看，继续用webkit
-    // https://developer.chrome.com/docs/css-ui/scrollbar-styling
     ::-webkit-scrollbar {
         width: 8px !important;
         height: 8px !important;
@@ -312,7 +300,6 @@ html[beauty-scrollbar] {
     }
 }
 
-// 美化页面滚动条 Firefox
 @supports (-moz-appearance: none) {
     html[beauty-scrollbar] {
         &,
@@ -322,7 +309,6 @@ html[beauty-scrollbar] {
     }
 }
 
-// 隐藏 视频卡片 稍后再看按钮
 html[hide-watchlater-button] {
     .bili-watch-later {
         display: none !important;
@@ -331,7 +317,6 @@ html[hide-watchlater-button] {
         display: none !important;
     }
 
-    // 播放页
     .right-container .watch-later-video {
         display: none !important;
     }
@@ -339,7 +324,6 @@ html[hide-watchlater-button] {
         display: none !important;
     }
 
-    // 热门排行榜页
     .rank-container .rank-item .van-watchlater,
     .history-list .video-card .van-watchlater,
     .history-list .video-card .watch-later,
@@ -350,14 +334,12 @@ html[hide-watchlater-button] {
         display: none !important;
     }
 
-    // 空间页
     .i-watchlater,
     .bili-card-watch-later {
         display: none !important;
     }
 }
 
-// 隐藏 页底footer
 html[hide-footer] {
     .footer.bili-footer,
     .international-footer,
@@ -369,7 +351,6 @@ html[hide-footer] {
     }
 }
 
-// 统一全站字体
 html[common-unify-font-live] {
     body,
     .gift-item,

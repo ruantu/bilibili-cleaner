@@ -31,23 +31,19 @@
         }
     }
 
-    // msg bubble
     .bili-msg {
         z-index: 100001 !important;
     }
 
-    // 选集列表防止滚动穿透
     .bpx-player-ctrl-eplist-menu-wrap {
         overscroll-behavior: none;
     }
 }
 
-// 网页全屏时 页面可滚动
 html[webscreen-scrollable] {
     @include bangumi-scrollable;
 }
 
-// 网页全屏时 页面可滚动 firefox
 @supports (-moz-appearance: none) {
     html[webscreen-scrollable] {
         &,
@@ -59,12 +55,10 @@ html[webscreen-scrollable] {
     }
 }
 
-// 全屏时 页面可滚动
 html[fullscreen-scrollable] {
     @include bangumi-scrollable;
 }
 
-// 全屏时 页面可滚动 firefox
 @supports (-moz-appearance: none) {
     html[fullscreen-scrollable] {
         &,
@@ -76,15 +70,12 @@ html[fullscreen-scrollable] {
     }
 }
 
-// 网页全屏滚动时 启用小窗播放器
 html[screen-scrollable-enable-mini-player] {
-    // 隐藏小窗右上角叉号，点了会退出全屏
     #bilibili-player-wrap[class^='video_playerFullScreen'] .bpx-player-mini-close {
         display: none !important;
     }
 }
 
-// 全屏滚动时 在视频底部显示顶栏
 // issue #199, 参考 https://greasyfork.org/scripts/445241
 html[screen-scrollable-move-header-bottom] {
     body:has(#bilibili-player-wrap[class^='video_playerFullScreen']) {
@@ -98,7 +89,6 @@ html[screen-scrollable-move-header-bottom] {
             position: relative !important;
         }
 
-        // 新版顶栏
         .bili-header.bili-header--fixed .bili-header__bar {
             position: relative !important;
         }
@@ -106,7 +96,6 @@ html[screen-scrollable-move-header-bottom] {
             padding-top: 64px !important;
         }
 
-        // 适配 bilibli evolved
         .custom-navbar[role='navigation'] {
             top: 100vh !important;
             z-index: 1000 !important;
@@ -119,13 +108,11 @@ html[screen-scrollable-move-header-bottom] {
         }
     }
 
-    // 动画闪现问题
     .custom-navbar[role='navigation'] {
         transition: unset !important;
     }
 }
 
-// 普通播放 视频宽度调节
 html[normalscreen-width] {
     .main-container:has(#bilibili-player-wrap[class^='video_playerNormal']) {
         width: calc(var(--normalscreen-width) + 30px + var(--right-bar-width));

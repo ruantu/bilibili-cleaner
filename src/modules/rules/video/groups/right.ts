@@ -139,7 +139,6 @@ export const videoRightItems: Item[] = [
             }
             fn()
 
-            // handle soft navigation
             waitForEle(document, '.recommend-list-v1, .recommend-list-container', (node: HTMLElement): boolean =>
                 ['recommend-list-v1', 'recommend-list-container'].includes(node.className),
             ).then((ele) => {

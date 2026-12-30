@@ -1,4 +1,3 @@
-// 隐藏 直播LOGO
 html[live-page-header-entry-logo] {
     #main-ctnr a.entry_logo[href="//live.bilibili.com"]
     {
@@ -12,7 +11,6 @@ html[live-page-header-entry-logo] {
     }
 }
 
-// 隐藏 首页
 html[live-page-header-entry-title] {
     #main-ctnr a.entry-title[href="//www.bilibili.com"]
     {
@@ -27,7 +25,6 @@ html[live-page-header-entry-title] {
     }
 }
 
-// 隐藏 直播
 html[live-page-header-live] {
     #main-ctnr .dp-table-cell a[name='live'] {
         display: none !important;
@@ -41,7 +38,6 @@ html[live-page-header-live] {
     }
 }
 
-// 隐藏 网游
 html[live-page-header-net-game] {
     #main-ctnr .dp-table-cell a[name='网游'] {
         display: none !important;
@@ -55,7 +51,6 @@ html[live-page-header-net-game] {
     }
 }
 
-// 隐藏 手游
 html[live-page-header-mobile-game] {
     #main-ctnr .dp-table-cell a[name='手游'] {
         display: none !important;
@@ -69,7 +64,6 @@ html[live-page-header-mobile-game] {
     }
 }
 
-// 隐藏 单机游戏
 html[live-page-header-standalone-game] {
     #main-ctnr .dp-table-cell a[name='单机游戏'] {
         display: none !important;
@@ -83,7 +77,6 @@ html[live-page-header-standalone-game] {
     }
 }
 
-// 隐藏 虚拟主播
 html[live-page-header-standalone-vtuber] {
     #main-ctnr .dp-table-cell a[name='虚拟主播'] {
         display: none !important;
@@ -97,7 +90,6 @@ html[live-page-header-standalone-vtuber] {
     }
 }
 
-// 隐藏 娱乐
 html[live-page-header-standalone-entertainment] {
     #main-ctnr .dp-table-cell a[name='娱乐'] {
         display: none !important;
@@ -111,7 +103,6 @@ html[live-page-header-standalone-entertainment] {
     }
 }
 
-// 隐藏 电台
 html[live-page-header-standalone-radio] {
     #main-ctnr .dp-table-cell a[name='电台'] {
         display: none !important;
@@ -125,7 +116,6 @@ html[live-page-header-standalone-radio] {
     }
 }
 
-// 隐藏 赛事
 html[live-page-header-standalone-match] {
     #main-ctnr .dp-table-cell a[name='赛事'] {
         display: none !important;
@@ -139,7 +129,6 @@ html[live-page-header-standalone-match] {
     }
 }
 
-// 隐藏 聊天室
 html[live-page-header-standalone-chatroom] {
     #main-ctnr .dp-table-cell a[name='聊天室'] {
         display: none !important;
@@ -153,7 +142,6 @@ html[live-page-header-standalone-chatroom] {
     }
 }
 
-// 隐藏 生活
 html[live-page-header-standalone-living] {
     #main-ctnr .dp-table-cell a[name='生活'] {
         display: none !important;
@@ -167,7 +155,6 @@ html[live-page-header-standalone-living] {
     }
 }
 
-// 隐藏 知识
 html[live-page-header-standalone-knowledge] {
     #main-ctnr .dp-table-cell a[name='知识'] {
         display: none !important;
@@ -181,7 +168,6 @@ html[live-page-header-standalone-knowledge] {
     }
 }
 
-// 隐藏 帮我玩
 html[live-page-header-standalone-helpmeplay] {
     #main-ctnr .dp-table-cell a[name='帮我玩'] {
         display: none !important;
@@ -197,7 +183,6 @@ html[live-page-header-standalone-helpmeplay] {
     }
 }
 
-// 隐藏 互动玩法
 html[live-page-header-standalone-interact] {
     #main-ctnr .dp-table-cell a[name='互动玩法'] {
         display: none !important;
@@ -211,7 +196,6 @@ html[live-page-header-standalone-interact] {
     }
 }
 
-// 隐藏 购物
 html[live-page-header-standalone-shopping] {
     #main-ctnr .dp-table-cell a[name='购物'] {
         display: none !important;
@@ -225,7 +209,6 @@ html[live-page-header-standalone-shopping] {
     }
 }
 
-// 隐藏 更多
 html[live-page-header-showmore-link] {
     #main-ctnr .showmore-link {
         display: none !important;

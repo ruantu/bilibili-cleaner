@@ -1,4 +1,3 @@
-// 调整 弹幕列表字号
 html[live-page-danmaku-font-size] {
     $font-size: var(--live-page-danmaku-font-size, 15px);
 
@@ -23,19 +22,16 @@ html[live-page-danmaku-font-size] {
             font-size: $font-size !important;
         }
 
-        // super chat
         .card-item-middle-bottom .text {
             font-size: calc($font-size - 1px) !important;
         }
     }
 
-    // super chat
     #pay-note-panel-vm .card-item-middle-bottom .text {
         font-size: calc($font-size - 1px) !important;
     }
 }
 
-// 折叠 排行榜/大航海
 html[live-page-rank-list-vm-fold] {
     #rank-list-vm {
         max-height: 32px;
@@ -50,12 +46,10 @@ html[live-page-rank-list-vm-fold] {
         overflow: unset;
     }
 
-    // 字号
     #rank-list-vm .tab-list .tab-item {
         font-size: 14px !important;
     }
 
-    // 弹幕栏
     body:not(.hide-aside-area.player-full-win) #aside-area-vm {
         display: flex;
         flex-direction: column;
@@ -65,13 +59,11 @@ html[live-page-rank-list-vm-fold] {
     }
 }
 
-// 隐藏 排行榜/大航海
 html[live-page-rank-list-vm] {
     #rank-list-vm {
         display: none !important;
     }
 
-    // 弹幕栏
     body:not(.hide-aside-area.player-full-win) #aside-area-vm {
         display: flex;
         flex-direction: column;
@@ -81,56 +73,48 @@ html[live-page-rank-list-vm] {
     }
 }
 
-// 隐藏 系统提示
 html[live-page-convention-msg] {
     #chat-history-list .room-entry-intro > div:nth-child(1) {
         display: none !important;
     }
 }
 
-// 隐藏 XXX来了
 html[live-page-welcome-msg] {
     .welcome-section-bottom {
         display: none;
     }
 }
 
-// 隐藏 用户排名
 html[live-page-rank-icon] {
     #chat-items .chat-item .rank-icon {
         display: none !important;
     }
 }
 
-// 隐藏 头衔装扮
 html[live-page-title-label] {
     #chat-items .chat-item .title-label {
         display: none !important;
     }
 }
 
-// 隐藏 用户等级
 html[live-page-wealth-medal-ctnr] {
     #chat-items .chat-item .wealth-medal-ctnr {
         display: none !important;
     }
 }
 
-// 隐藏 团体勋章
 html[live-page-group-medal-ctnr] {
     #chat-items .chat-item .group-medal-ctnr {
         display: none !important;
     }
 }
 
-// 隐藏 粉丝牌
 html[live-page-fans-medal-item-ctnr] {
     #chat-items .chat-item .fans-medal-item-ctnr {
         display: none !important;
     }
 }
 
-// 隐藏 弹幕高亮底色
 html[live-page-chat-item-background-color] {
     #chat-items .chat-item {
         background-color: unset !important;
@@ -144,7 +128,6 @@ html[live-page-chat-item-background-color] {
     }
 }
 
-// 隐藏 礼物弹幕
 html[live-page-gift-item] {
     #chat-items {
         .chat-item.gift-item,
@@ -154,7 +137,6 @@ html[live-page-gift-item] {
     }
 }
 
-// 隐藏 大表情弹幕
 html[live-page-bulge-danmaku] {
     #chat-items .chat-item {
         &.bulge-emoticon,
@@ -164,40 +146,34 @@ html[live-page-bulge-danmaku] {
     }
 }
 
-// 隐藏 高能用户提示
 html[live-page-chat-item-top3-notice] {
     #chat-items .chat-item.top3-notice {
         display: none !important;
     }
 }
 
-// 隐藏 底部滚动提示
 html[live-page-brush-prompt] {
     #brush-prompt {
         display: none !important;
     }
 
-    // 弹幕栏高度
     .chat-history-panel .chat-history-list.with-brush-prompt {
         height: 100% !important;
     }
 }
 
-// 隐藏 互动框
 html[live-page-combo-card] {
     #relocated-cards-area {
         display: none !important;
     }
 }
 
-// 隐藏 发送框 功能按钮
 html[live-page-control-panel-icon-row] {
     #control-panel-ctnr-box .icon-right-part {
         display: none !important;
     }
 }
 
-// 隐藏 发送框
 html[live-page-chat-input-ctnr] {
     .chat-input-ctnr,
     .bottom-actions {
@@ -208,7 +184,6 @@ html[live-page-chat-input-ctnr] {
         min-height: unset !important;
     }
 
-    // 弹幕栏
     body:not(.hide-aside-area.player-full-win) #aside-area-vm {
         display: flex;
         flex-direction: column;
@@ -218,14 +193,12 @@ html[live-page-chat-input-ctnr] {
     }
 }
 
-// 隐藏 弹幕栏底部全部功能
 html[live-page-chat-control-panel] {
     #chat-control-panel-vm {
         display: none !important;
         min-height: unset !important;
     }
 
-    // 弹幕栏
     body:not(.hide-aside-area.player-full-win) #aside-area-vm {
         display: flex;
         flex-direction: column;

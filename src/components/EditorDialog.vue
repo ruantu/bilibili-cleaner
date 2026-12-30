@@ -16,21 +16,6 @@
                 v-if="currentItem?.editorDescription?.length"
                 :description="currentItem.editorDescription"
             ></DescriptionComp>
-            <div v-if="currentItem?.legacyNameKey" class="mb-2 text-sm">
-                <button type="button" class="text-blue-800 underline" @click="toggleLegacy">
-                    {{ legacyNames === null ? '查看旧昵称名单（只读）' : '收起旧昵称名单' }}
-                </button>
-                <textarea
-                    v-if="legacyNames !== null"
-                    readonly
-                    :value="legacyNames"
-                    aria-label="旧昵称名单（只读）"
-                    placeholder="旧昵称名单为空"
-                    class="mt-1 h-24 w-full rounded-md border border-gray-300 bg-gray-50 p-2"
-                    @keydown.stop
-                ></textarea>
-                <p v-if="legacyWarning" class="mt-1 text-red-700">{{ legacyWarning }}</p>
-            </div>
             <textarea
                 v-model="editorData"
                 :readonly="readOnly"
@@ -39,7 +24,7 @@
                 class="flex-1 resize-none overscroll-none rounded-md border-2 border-gray-300 bg-white p-2 text-[15px] outline-hidden focus:border-gray-400"
                 style="scrollbar-width: thin; scrollbar-color: #999 #00000000"
                 spellcheck="false"
-                :placeholder="currentItem?.legacyNameKey ? '每行输入一个 UID' : '请输入内容...'"
+                :placeholder="currentItem?.normalizeLine ? '每行输入一个 UID' : '请输入内容...'"
             ></textarea>
             <p v-if="errorMessage" role="alert" class="mt-2 text-sm text-red-700">{{ errorMessage }}</p>
             <div v-if="currentItem?.normalizeLine && !readOnly" class="mt-2 flex justify-end gap-4 text-sm">
@@ -64,8 +49,6 @@ import DescriptionComp from './items/DescriptionComp.vue'
 const isEditorShow = ref(false)
 const editorData = ref('')
 const currentItem = ref<IEditorItem | null>(null)
-const legacyNames = ref<string | null>(null)
-const legacyWarning = ref('')
 const readOnly = ref(false)
 const errorMessage = ref('')
 
@@ -73,45 +56,17 @@ let stopWatch: WatchStopHandle | null = null
 let original = ''
 
 const readEditor = (item: IEditorItem) => {
-    if (item.normalizeLine) return readUidList(item.id)
+    if (item.normalizeLine) return readUidList()
     try {
         const data = GM_getValue<unknown>(item.id, [])
         if (Array.isArray(data) && data.every((entry) => typeof entry === 'string')) {
             return { values: data as string[], valid: true }
         }
-    } catch {
-        // 读取失败也不能用空白文本覆盖原始存储。
-    }
+    } catch {}
     return { values: [], valid: false }
 }
 
 const asText = (values: string[]) => (values.length ? values.join('\n') + '\n' : '')
-
-const toggleLegacy = () => {
-    const key = currentItem.value?.legacyNameKey
-    legacyWarning.value = ''
-    if (!key || legacyNames.value !== null) {
-        legacyNames.value = null
-        return
-    }
-    const names = new Set<string>()
-    for (const source of [key, 'BILICLEANER_' + key]) {
-        try {
-            const data = GM_getValue<unknown>(source, [])
-            if (Array.isArray(data)) {
-                for (const name of data) {
-                    if (typeof name === 'string') names.add(name)
-                }
-                if (data.every((name) => typeof name === 'string')) continue
-            }
-            if (typeof data === 'string') names.add(data)
-        } catch {
-            // 仍可查看另一份可读的旧名单。
-        }
-        legacyWarning.value = '部分旧昵称数据异常或无法读取。仅显示可读文本，原始数据仍保留。'
-    }
-    legacyNames.value = [...names].join('\n')
-}
 
 const save = (item: IEditorItem, value: string) => {
     try {
@@ -148,8 +103,6 @@ const dismiss = () => {
     stopWatch?.()
     stopWatch = null
     currentItem.value = null
-    legacyNames.value = null
-    legacyWarning.value = ''
     readOnly.value = false
     errorMessage.value = ''
     original = ''
@@ -177,7 +130,7 @@ const openEditor = (item: IEditorItem) => {
     const data = readEditor(item)
     readOnly.value = !data.valid
     if (readOnly.value) {
-        errorMessage.value = '存储格式异常或读取失败。仅显示可识别的条目，已暂停写入，请先备份并核对脚本存储。'
+        errorMessage.value = '名单格式异常或读写失败。仅显示可识别的条目，已暂停写入，请先备份并核对脚本存储。'
     }
     original = asText(data.values)
     editorData.value = original

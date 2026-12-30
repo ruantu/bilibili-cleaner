@@ -187,7 +187,6 @@ export const commentBasicItems: Item[] = [
                 `picture:has(img[src*="/bfs/garb/"]) {display: none !important;}
                 .layer-res[style*="bfs/garb/"] {display: none !important;}
                 .layer.center[style^="width: 66px"] {display: none !important;}
-                /* 统一头像大小 */
                 .layer.center {width: 48px !important; height: 48px !important;}
                 `,
             )
@@ -330,9 +329,8 @@ export const commentBasicItems: Item[] = [
         defaultEnable: true,
         noStyle: true,
         enableFn: () => {
-            /* 借用more button的display样式，改为传透明度值 */
             shadow.addShadowStyle(
-                'bili-comment-renderer', // 一级评论
+                'bili-comment-renderer',
                 'video-page-hide-root-reply-dislike-reply-btn',
                 `#body {
                     --bili-comment-hover-more-display: 0 !important;
@@ -342,7 +340,7 @@ export const commentBasicItems: Item[] = [
                 }`,
             )
             shadow.addShadowStyle(
-                'bili-comment-reply-renderer', // 二级评论
+                'bili-comment-reply-renderer',
                 'video-page-hide-sub-reply-dislike-reply-btn',
                 `
                 #body {

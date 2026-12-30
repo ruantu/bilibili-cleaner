@@ -5,7 +5,6 @@
 }
 
 @mixin hide-danmaku() {
-    // 隐藏弹幕数
     .video-stat .like-text,
     .rank-list .rank-item .detail-state .data-box:nth-child(2) {
         display: none !important;
@@ -21,7 +20,6 @@
 @mixin grid($count) {
     @include base;
 
-    // 页面宽度
     @media (width >= 1300px) and (width <= 1399.9px) {
         .popular-container {
             max-width: 1180px !important;
@@ -33,7 +31,6 @@
         }
     }
 
-    // 布局高度
     .rank-container .rank-tab-wrap {
         margin-bottom: 0 !important;
         padding: 10px 0 !important;
@@ -48,21 +45,18 @@
         margin-top: 15px !important;
     }
 
-    // 屏蔽 Tips
     .popular-list .popular-tips,
     .rank-container .rank-tips,
     .history-list .history-tips {
         display: none !important;
     }
 
-    // 屏蔽 Hint
     .popular-list .popular-tips,
     .weekly-list .weekly-hint,
     .history-list .history-hint {
         display: none !important;
     }
 
-    // 通用 grid 布局：综合热门, 每周必看, 入站必刷
     .card-list,
     .video-list {
         width: 100% !important;
@@ -123,7 +117,6 @@
         }
     }
 
-    // 排行榜, grid布局
     .rank-list {
         width: 100% !important;
         display: grid !important;
@@ -197,7 +190,6 @@
             }
         }
 
-        // 封面长宽比
         &:not(.pgc-list) {
             .content .img {
                 aspect-ratio: 16/9 !important;
@@ -209,7 +201,6 @@
             }
         }
 
-        // pgc特殊处理
         &.pgc-list .rank-item .content .info {
             .title {
                 margin-top: 0.2em;
@@ -227,11 +218,9 @@
     }
 }
 
-// 官方默认 2 列布局
 html[popular-layout='2'] {
     @include base;
 
-    // grid替代flex做双列布局，屏蔽视频后不产生空白
     .video-list,
     .popular-list .card-list,
     .history-list .card-list {
@@ -245,23 +234,19 @@ html[popular-layout='2'] {
     }
 }
 
-// 强制使用 3 列布局
 html[popular-layout='3'] {
     @include grid($count: 3);
 }
 
-// 强制使用 4 列布局
 html[popular-layout='4'] {
     @include grid($count: 4);
 }
 
-// 强制使用 5 列布局
 html[popular-layout='5'] {
     @include grid($count: 5);
     @include hide-danmaku;
 }
 
-// 强制使用 6 列布局
 html[popular-layout='6'] {
     @include grid($count: 6);
     @include hide-danmaku;

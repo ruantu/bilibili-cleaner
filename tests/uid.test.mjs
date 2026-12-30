@@ -2,12 +2,12 @@ import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { element, hidden, hooks, observers, page, reads, shadowStore, storage, tick } from './mock-page.mjs'
 
-const { UidFilter, normalizeUid, uidFromSpaceUrl } = await import('@/modules/filters/core/uid')
+const { UidFilter, uidEditor, uidFilters, normalizeUid, uidFromSpaceUrl } = await import('@/modules/filters/core/uid')
 const uid = '90071992547409931'
 const href = '//space.bilibili.com/' + uid + '/dynamic?from=fixture'
 const nickname = '模拟昵称'
 const legacy = [nickname, uid]
-const noop = () => {}
+const { uidListKey } = await import('@/utils/uid')
 
 beforeEach(() => {
     storage.clear()
@@ -39,33 +39,26 @@ const keys = {
     dynamic: 'dyn-uploader-filter-value',
 }
 
-test('四类 UID 名单彼此独立，均与全部旧昵称键隔离', () => {
-    const ids = new Set()
-    for (const [scope, key] of Object.entries(keys)) {
-        const editor = new UidFilter(scope).editor(noop)
-        assert.equal(editor.legacyNameKey, key)
-        assert.ok(!Object.values(keys).includes(editor.id))
-        ids.add(editor.id)
-    }
-    assert.equal(ids.size, 4)
+test('四类共用 UID 编辑器，只读取当前脚本的共享名单', () => {
+    assert.equal(uidEditor.id, uidListKey)
+    const filter = new UidFilter('video')
+    filter.enable()
+    assert.deepEqual(reads, [uidListKey])
+    assert.equal(storage.size, 0)
 })
 
 for (const scope of Object.keys(keys)) {
     test(scope + ' 旧昵称隔离、去重、添加、重新加载、移除和编辑', async () => {
         const filter = new UidFilter(scope)
-        const editor = filter.editor(noop)
-        storage.set(editor.legacyNameKey, legacy)
-        filter.load()
+        const editor = uidEditor
+        storage.set(keys[scope], legacy)
         const menus = []
-        filter.addMenu(menus, uid, nickname, noop)
+        filter.addMenu(menus, uid, nickname)
         assert.equal(menus.length, 0)
         filter.enable()
-        await filter.check({}, () => uid)
-        await filter.check({}, () => {
-            throw Error('页面数据暂时不可用')
-        })
-        filter.addMenu(menus, undefined, uid, noop)
-        filter.addMenu(menus, uid, nickname, noop)
+        assert.equal(filter.matches(uid), false)
+        filter.addMenu(menus, undefined, uid)
+        filter.addMenu(menus, uid, nickname)
         assert.equal(menus.length, 1)
         assert.match(menus[0].name, /^屏蔽/)
         storage.set(editor.id, ['17'])
@@ -74,26 +67,24 @@ for (const scope of Object.keys(keys)) {
         assert.deepEqual(storage.get(editor.id), [uid, '17'])
         const reloaded = new UidFilter(scope)
         reloaded.enable()
-        reloaded.load()
-        await assert.rejects(reloaded.check({}, () => uid))
-        await reloaded.check({}, () => nickname)
-        reloaded.addMenu(menus, uid, '新昵称', noop)
+        assert.equal(reloaded.matches(uid), true)
+        assert.equal(reloaded.matches(nickname), false)
+        reloaded.addMenu(menus, uid, '新昵称')
         assert.match(menus[1].name, /^解除屏蔽/)
         menus[1].fn()
         assert.deepEqual(storage.get(editor.id), ['17'])
         editor.saveFn()
-        await filter.check({}, () => uid)
-        await assert.rejects(filter.check({}, () => '17'))
+        assert.equal(filter.matches(uid), false)
+        assert.equal(filter.matches('17'), true)
         assert.equal(editor.normalizeLine(' 017 '), '17')
         assert.equal(editor.normalizeLine(nickname), undefined)
-        assert.ok(!reads.includes(editor.legacyNameKey))
-        assert.deepEqual(storage.get(editor.legacyNameKey), legacy)
+        assert.ok(!reads.includes(keys[scope]))
+        assert.deepEqual(storage.get(keys[scope]), legacy)
     })
 }
 
 const ownerSelector = '.bili-video-card__info--owner'
 const authorSelector = '.bili-video-card__info--author'
-const videoKey = 'global-uploader-uid-filter-value'
 
 function fixture(owner, url = href, name = nickname) {
     const card = element()
@@ -150,21 +141,21 @@ for (const [route, owner] of [
             target,
         )
         assert.deepEqual(cards.map(hidden), [false, false, false, false])
-        assert.equal(editor.id, article ? 'global-article-author-uid-filter-value' : videoKey)
+        assert.equal(editor.id, uidListKey)
         const action = handler(label).find((menu) => menu.name.startsWith('屏蔽'))
         assert.ok(action.name.includes(uid))
         action.fn()
         await tick()
         assert.deepEqual(storage.get(editor.id), [uid])
         assert.deepEqual(cards.map(hidden), [true, true, false, false])
-        toggle.disableFn()
+        toggle.setEnabled(false)
         await tick()
         assert.ok(!cards.some(hidden))
     })
 }
 
 test('延迟插入或更换作者链接时，仅重查受影响的首页卡片', async () => {
-    storage.set(videoKey, [uid])
+    storage.set(uidListKey, [uid])
     const target = element()
     const { card, link } = fixture(ownerSelector)
     const selector = ':is(.feed-card, .bili-video-card.is-rcmd, .bili-feed-card)'
@@ -186,24 +177,22 @@ test('延迟插入或更换作者链接时，仅重查受影响的首页卡片',
     assert.equal(hidden(card), false)
 })
 
-test('视频白名单仍可豁免，强制 BV 号和独立昵称关键词仍生效', async () => {
+test('旧视频白名单、BV 号和昵称关键词均不再影响 UID 过滤', async () => {
     const { card } = fixture(ownerSelector)
     card.nodes['.bili-video-card__info--tit a'] = element({ href: '/video/BV1ABCD' })
     const missing = fixture(ownerSelector, null, '测试关键词').card
     const target = { querySelectorAll: () => [card, missing] }
-    storage.set(videoKey, [uid])
+    storage.set(uidListKey, [uid])
     storage.set('global-uploader-whitelist-filter-value', [nickname])
     storage.set('global-uploader-keyword-filter-value', ['关键词'])
     storage.set('global-bvid-filter-value', ['BV1ABCD'])
-    const { items } = await page('video/pages/homepage', 'videoFilterHomepage', target)
-    const enable = (id) => items.find((item) => item.id === id).enableFn()
-    enable('homepage-uploader-whitelist-filter-status')
-    enable('homepage-uploader-keyword-filter-status')
-    await tick()
-    assert.deepEqual([hidden(card), hidden(missing)], [false, true])
-    enable('homepage-bvid-filter-status')
-    await tick()
-    assert.equal(hidden(card), true)
+    storage.set('homepage-uploader-whitelist-filter-status', true)
+    storage.set('homepage-uploader-keyword-filter-status', true)
+    storage.set('homepage-bvid-filter-status', true)
+    await page('video/pages/homepage', 'videoFilterHomepage', target)
+    assert.deepEqual([hidden(card), hidden(missing)], [true, false])
+    assert.ok(!reads.includes('global-bvid-filter-value'))
+    assert.ok(!reads.includes('global-uploader-keyword-filter-value'))
 })
 
 test('搜索用户卡片和卡内视频共用该卡作者', async () => {
@@ -214,7 +203,7 @@ test('搜索用户卡片和卡内视频共用该卡作者', async () => {
     clip.parents['.user-list'] = user
     target.querySelectorAll = (selector) => selector === '.user-list' ? [user] : []
     document.querySelectorAll = () => [clip]
-    storage.set(videoKey, [uid])
+    storage.set(uidListKey, [uid])
     const { handler } = await page('video/pages/search', 'videoFilterSearch', target)
     assert.deepEqual([hidden(user), hidden(clip)], [true, true])
     const avatar = element()
@@ -246,7 +235,8 @@ test('评论与回复按最近的作者过滤，不取父楼、被回复者或 @
         return target
     }
     reply.parentElement = missing.parentElement = root
-    const { handler, editor, items } = await page('comment/pages/common', 'commentFilterCommon')
+    storage.set('video-comment-uploader-whitelist-status', true)
+    const { handler, editor } = await page('comment/pages/common', 'commentFilterCommon')
     assert.deepEqual(handler(label(missing)), [])
     handler(label(reply))[0].fn()
     await tick()
@@ -259,9 +249,9 @@ test('评论与回复按最近的作者过滤，不取父楼、被回复者或 @
     await tick()
     assert.deepEqual([root, reply, missing].map(hidden), [true, false, false])
     root.__upMid = 17
-    items.find((item) => item.id === 'video-comment-uploader-whitelist-status').enableFn()
+    editor.saveFn()
     await tick()
-    assert.equal(hidden(root), false)
+    assert.equal(hidden(root), true)
 })
 
 test('动态只取发布人，保留全部动态范围，支持已加载数据延迟补齐 UID', async () => {
@@ -322,8 +312,8 @@ test('顶栏只关联相同作品，拒绝伪造来源、同名其他作品和�
     const b = element({ href: '//www.bilibili.com/video/BV2ABC' })
     for (const card of [a, b]) card.nodes['.user-name'] = element({}, nickname)
     document.querySelector = () => ({ querySelectorAll: () => [a, b] })
-    storage.set('dyn-uploader-uid-filter-value', [uid])
-    storage.set('dyn-uploader-filter-status', true)
+    storage.set(uidListKey, [uid])
+    uidFilters.dynamic.enable()
     const timer = globalThis.setInterval
     try {
         globalThis.setInterval = (fn) => setImmediate(fn)
@@ -341,25 +331,25 @@ test('顶栏只关联相同作品，拒绝伪造来源、同名其他作品和�
     assert.equal(hidden(a), false)
 })
 
-test('专栏仍按作者白名单豁免，缺少 UID 时仍应用标题关键词', async () => {
+test('专栏仅按 UID 过滤，旧作者白名单和标题关键词无效', async () => {
     const a = fixture('.atc-author').card
     const b = fixture('.atc-author', null).card
     a.nodes['.atc-author .lh_xs'] = element({}, nickname)
     b.nodes['.i_card_title a'] = element({ title: '测试标题' })
     const target = element()
     target.nodes['div.media-list'] = { children: [a, b] }
-    storage.set('global-article-author-uid-filter-value', [uid])
+    storage.set(uidListKey, [uid])
     storage.set('global-article-author-whitelist-filter-value', [nickname])
     storage.set('global-article-title-keyword-filter-value', ['标题'])
-    const { items } = await page('article/pages/searchArticle', 'articleFilter', target)
+    storage.set('search-article-author-whitelist-filter-status', true)
+    storage.set('search-article-title-keyword-filter-status', true)
+    await page('article/pages/searchArticle', 'articleFilter', target)
     assert.deepEqual([hidden(a), hidden(b)], [true, false])
-    items.find((item) => item.id === 'search-article-author-whitelist-filter-status').enableFn()
-    items.find((item) => item.id === 'search-article-title-keyword-filter-status').enableFn()
-    await tick()
-    assert.deepEqual([hidden(a), hidden(b)], [false, true])
+    assert.ok(!reads.includes('global-article-title-keyword-filter-value'))
+    assert.ok(!reads.includes('global-article-author-whitelist-filter-value'))
 })
 
-test('动态缺少发布人 UID 时仍按视频标题过滤，标题白名单继续生效', async () => {
+test('动态缺少发布人 UID 时跳过，旧标题和白名单不再读取', async () => {
     const target = element()
     target.nodes['.bili-dyn-list-tabs'] = element()
     const card = element()
@@ -368,11 +358,10 @@ test('动态缺少发布人 UID 时仍按视频标题过滤，标题白名单继
     target.querySelectorAll = () => [card]
     storage.set('global-title-keyword-filter-value', ['标题'])
     storage.set('global-title-keyword-whitelist-filter-value', ['测试'])
-    const { items } = await page('dynamic/pages/dynamic', 'dynamicFilterDynamic', target)
-    items.find((item) => item.id === 'dyn-title-keyword-filter-status').enableFn()
-    await tick()
-    assert.equal(hidden(card), true)
-    items.find((item) => item.id === 'dyn-video-title-white-filter-status').enableFn()
-    await tick()
+    storage.set('dyn-title-keyword-filter-status', true)
+    storage.set('dyn-video-title-white-filter-status', true)
+    await page('dynamic/pages/dynamic', 'dynamicFilterDynamic', target)
     assert.equal(hidden(card), false)
+    assert.ok(!reads.includes('global-title-keyword-filter-value'))
+    assert.ok(!reads.includes('global-title-keyword-whitelist-filter-value'))
 })

@@ -26,7 +26,7 @@ export const bangumiMiniPlayerItems: Item[] = [
         name: '滚轮调节大小',
         enableFn: async () => {
             try {
-                const zoom = useStorage('bili-cleaner-mini-player-zoom', 1, localStorage)
+                const zoom = useStorage('bili-uid-cleaner-mini-player-zoom', 1, localStorage)
                 document.documentElement.style.setProperty('--mini-player-zoom', zoom.value + '')
                 waitForEle(document.body, `#bilibili-player [class^="bpx-player-video"]`, (node: HTMLElement) => {
                     return node.className.startsWith('bpx-player-video')
@@ -45,7 +45,6 @@ export const bangumiMiniPlayerItems: Item[] = [
                     player.addEventListener('mouseleave', () => {
                         flag = false
                     })
-                    // 监听滚轮
                     player.addEventListener('wheel', (e) => {
                         if (flag) {
                             e.stopPropagation()
@@ -61,7 +60,6 @@ export const bangumiMiniPlayerItems: Item[] = [
                         }
                     })
                 })
-                // 等player出现
                 let cnt = 0
                 const interval = setInterval(() => {
                     const player = document.querySelector('.bpx-player-container') as HTMLElement | null
@@ -85,7 +83,7 @@ export const bangumiMiniPlayerItems: Item[] = [
         id: 'video-page-bpx-player-mini-mode-position-record',
         name: '记录小窗位置',
         enableFn: async () => {
-            const pos = useStorage('bili-cleaner-mini-player-pos', { tx: 0, ty: 0 }, localStorage)
+            const pos = useStorage('bili-uid-cleaner-mini-player-pos', { tx: 0, ty: 0 }, localStorage)
             document.documentElement.style.setProperty('--mini-player-translate-x', pos.value.tx + 'px')
             document.documentElement.style.setProperty('--mini-player-translate-y', pos.value.ty + 'px')
 
@@ -94,7 +92,6 @@ export const bangumiMiniPlayerItems: Item[] = [
             }).then(() => {
                 const player = document.querySelector('.bpx-player-container') as HTMLElement
                 if (player) {
-                    // 监听mini播放器移动
                     player.addEventListener('mouseup', () => {
                         if (player.getAttribute('data-screen') === 'mini') {
                             const rect = player.getBoundingClientRect()

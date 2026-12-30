@@ -1,4 +1,3 @@
-// 字幕颜色
 html[video-page-subtitle-font-color] {
     .bili-subtitle-x-subtitle-panel-text,
     .bpx-player-subtitle-panel-text {
@@ -6,7 +5,6 @@ html[video-page-subtitle-font-color] {
     }
 }
 
-// 字体设定
 html[video-page-subtitle-font-family] {
     .bili-subtitle-x-subtitle-panel-text,
     .bpx-player-subtitle-panel-text {
@@ -14,7 +12,6 @@ html[video-page-subtitle-font-family] {
     }
 }
 
-// 字重设定
 html[video-page-subtitle-font-weight] {
     .bili-subtitle-x-subtitle-panel-text,
     .bpx-player-subtitle-panel-text {
@@ -22,7 +19,6 @@ html[video-page-subtitle-font-weight] {
     }
 }
 
-// 描边颜色
 html[video-page-subtitle-text-stroke-color] {
     .bili-subtitle-x-subtitle-panel-text,
     .bpx-player-subtitle-panel-text {
@@ -32,7 +28,6 @@ html[video-page-subtitle-text-stroke-color] {
     }
 }
 
-// 描边宽度
 html[video-page-subtitle-text-stroke-width] {
     .bpx-player-container:where([data-screen='normal'], [data-screen='wide']) {
         .bili-subtitle-x-subtitle-panel-text,

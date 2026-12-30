@@ -37,11 +37,9 @@ const currPage = (): string => {
     if (host === 'message.bilibili.com') {
         return 'message'
     }
-    // 新版分区
     if (href.includes('bilibili.com/c/')) {
         return 'channel'
     }
-    // 拜年祭等活动播放页
     if (/www\.bilibili\.com\/festival\//.test(href)) {
         return 'festival'
     }

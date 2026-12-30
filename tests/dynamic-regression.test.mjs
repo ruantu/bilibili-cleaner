@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { element, GM_setValue, hidden, hooks, listeners, observers, page, storage, tick } from './mock-page.mjs'
+import { element, GM_setValue, hidden, hooks, listeners, observers, page, reads, storage, tick } from './mock-page.mjs'
 
 const { dynamicUid, headerUid, registerFeed, uploaderFilter } = await import('@/modules/filters/variety/dynamic/uid')
-const listKey = 'dyn-uploader-uid-filter-value'
+const { uidListKey } = await import('@/utils/uid')
 const tabs = '.bili-dyn-list-tabs'
 const row = '.bili-dyn-list__item'
 const publisher = '.bili-dyn-title__text'
 
 beforeEach(() => {
     hooks.length = 0
+    reads.length = 0
     observers.clear()
     storage.clear()
-    storage.set(listKey, ['17'])
+    storage.set(uidListKey, ['17'])
 })
 
 const post = (id, mid) => ({ id_str: id, modules: { module_author: { mid } } })
@@ -29,19 +30,18 @@ async function list(attributes = {}) {
     const card = element({ ...attributes, tag: row })
     const name = element({}, '模拟同名')
     root.nodes[tabs] = element()
-    // 模拟真实增量选择器，保留同一张已经有访问标记的卡片。
     root.querySelectorAll = (selector) =>
         selector.includes(':not([visited])') && card.hasAttribute('visited') ? [] : [card]
     card.nodes['.bili-dyn-item__body, .bili-dyn-item__header'] = element()
     card.nodes[publisher] = name
     card.parents[row] = name.parents[row] = card
     name.parents[publisher] = name
-    const { handler, items } = await page('dynamic/pages/dynamic', 'dynamicFilterDynamic', root)
+    const { handler } = await page('dynamic/pages/dynamic', 'dynamicFilterDynamic', root)
     const mutate = async (target, addedNodes = []) => {
         observers.get(root).callback([{ target, addedNodes }])
         await tick()
     }
-    return { root, card, name, mutate, items, menu: () => handler(name) }
+    return { root, card, name, mutate, menu: () => handler(name) }
 }
 
 test('动态节点复用时不按旧组件的 UID 隐藏或提供右键操作', async () => {
@@ -67,7 +67,7 @@ test('动态节点复用时不按旧组件的 UID 隐藏或提供右键操作', 
     assert.match(action.name, /UID 71/)
     await action.fn()
     await tick()
-    assert.deepEqual(storage.get(listKey), ['71', '17'])
+    assert.deepEqual(storage.get(uidListKey), ['71', '17'])
     assert.equal(hidden(card), true)
 })
 
@@ -91,9 +91,12 @@ test('只有动态 ID 或顶栏作品链接先换，原作者节点不能直接�
     assert.equal(headerUid(link), '71')
 })
 
-test('动态作者、头像和空间链接冲突时不猜 UID，独立标题过滤仍生效', async () => {
+test('动态作者、头像和空间链接冲突时不猜 UID，旧标题过滤和白名单不再影响结果', async () => {
+    storage.set('dyn-title-keyword-filter-status', true)
     storage.set('global-title-keyword-filter-value', ['测试'])
-    const { card, name, mutate, items, menu } = await list()
+    storage.set('dyn-video-title-white-filter-status', true)
+    storage.set('global-title-keyword-whitelist-filter-value', ['保留'])
+    const { card, name, mutate, menu } = await list()
     name.attributes['data-mid'] = '17'
     const avatar = element({ 'data-uid': '71' })
     card.nodes['.bili-dyn-item__avatar'] = avatar
@@ -104,9 +107,14 @@ test('动态作者、头像和空间链接冲突时不猜 UID，独立标题过�
     name.parents['a[href]'] = element({ href: '//space.bilibili.com/71' })
     assert.equal(dynamicUid(card), undefined)
     card.nodes['.bili-dyn-card-video__title'] = element({}, '测试标题')
-    items.find((item) => item.id === 'dyn-title-keyword-filter-status').enableFn()
-    await tick()
+    await mutate(name)
+    assert.equal(hidden(card), false)
+    name.parents['a[href]'].attributes.href = '//space.bilibili.com/17'
+    card.nodes['.bili-dyn-card-video__title'].textContent = '保留标题'
+    await mutate(name)
     assert.equal(hidden(card), true)
+    assert.ok(!reads.includes('global-title-keyword-filter-value'))
+    assert.ok(!reads.includes('global-title-keyword-whitelist-filter-value'))
 })
 
 test('只切换全部动态标签或重新插入已访问卡片，也会重新判定', async () => {
@@ -170,29 +178,27 @@ test('不从失败响应或互相矛盾的发布人字段建立动态关联', as
     assert.deepEqual(menu(), [])
 })
 
-test('外部标签修改动态名单，只注册一次监听并同时更新主列表和顶栏', async () => {
+test('外部标签修改共享名单，只注册一次监听并同时更新主列表和顶栏', async () => {
     const { card, name, mutate } = await list()
     name.attributes['data-mid'] = '17'
     await mutate(name)
     const headerCard = element()
     headerCard.nodes['.user-name'] = element({ 'data-mid': '17' })
     document.querySelector = () => ({ querySelectorAll: () => [headerCard] })
-    storage.set('dyn-uploader-filter-status', true)
     const { dynamicFilterHeaderEntry } = await import('@/modules/filters/variety/dynamic/pages/header')
-    const timer = globalThis.setInterval
-    try {
-        globalThis.setInterval = (fn) => setImmediate(fn)
-        await dynamicFilterHeaderEntry()
-        await tick()
-    } finally {
-        globalThis.setInterval = timer
-    }
-    assert.equal(listeners.get(listKey).size, 1)
+    uploaderFilter.enable()
+    await dynamicFilterHeaderEntry()
+    await tick()
+    assert.equal(listeners.get(uidListKey).size, 1)
     assert.deepEqual([hidden(card), hidden(headerCard)], [true, true])
-    GM_setValue(listKey, [], true)
+    GM_setValue(uidListKey, [], true)
     await tick()
     assert.deepEqual([hidden(card), hidden(headerCard)], [false, false])
-    GM_setValue(listKey, ['17'], true)
+    GM_setValue(uidListKey, ['17'], true)
     await tick()
     assert.deepEqual([hidden(card), hidden(headerCard)], [true, true])
+    uploaderFilter.disable()
+    await tick()
+    assert.deepEqual([hidden(card), hidden(headerCard)], [false, false])
+    assert.ok(!card.hasAttribute('visited') && !headerCard.hasAttribute('visited'))
 })
